@@ -155,7 +155,7 @@
     const headFrac = Math.max(0.05, Math.min(0.9, (outHeadH - nb.y) / nb.h));
     return { img: out, bbox: nb, headFrac };
   }
-  function downscale(img, bbox, outW, outH, alphaCut = 0.5) {
+  function downscale(img, bbox, outW, outH, alphaCut = 0.5, detail = 0) {
     const out = makeImg(outW, outH);
     const sx = bbox.w / outW, sy = bbox.h / outH;
     for (let oy = 0; oy < outH; oy++) {
@@ -163,6 +163,7 @@
       for (let ox = 0; ox < outW; ox++) {
         const x0 = bbox.x + ox * sx, x1 = x0 + sx;
         let r = 0, g = 0, b = 0, a = 0, area = 0;
+        const lum = detail > 0 ? [] : null;
         for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
           if (y < 0 || y >= img.height) continue;
           const wy = Math.min(y + 1, y1) - Math.max(y, y0);
@@ -176,13 +177,36 @@
             b += img.data[p + 2] * al * wgt;
             a += al * wgt;
             area += wgt;
+            if (lum && al > 0.5) lum.push([0.299 * img.data[p] + 0.587 * img.data[p + 1] + 0.114 * img.data[p + 2], p]);
           }
         }
         const d = idx(out, ox, oy);
         if (area > 0 && a / area >= alphaCut) {
-          out.data[d] = r / a;
-          out.data[d + 1] = g / a;
-          out.data[d + 2] = b / a;
+          let R = r / a, G = g / a, B = b / a;
+          if (lum && lum.length >= 4) {
+            lum.sort((u, v) => u[0] - v[0]);
+            const n = Math.max(1, Math.floor(lum.length / 4));
+            let dr = 0, dg = 0, db = 0, dl = 0;
+            for (let i = 0; i < n; i++) {
+              const q = lum[i][1];
+              dr += img.data[q];
+              dg += img.data[q + 1];
+              db += img.data[q + 2];
+              dl += lum[i][0];
+            }
+            dr /= n;
+            dg /= n;
+            db /= n;
+            dl /= n;
+            const spread = 0.299 * R + 0.587 * G + 0.114 * B - dl;
+            const t = detail * Math.max(0, Math.min(1, (spread - 20) / 45));
+            R += (dr - R) * t;
+            G += (dg - G) * t;
+            B += (db - B) * t;
+          }
+          out.data[d] = R;
+          out.data[d + 1] = G;
+          out.data[d + 2] = B;
           out.data[d + 3] = 255;
         }
       }
@@ -377,7 +401,7 @@
     if (opts.headScale > 1.001) ({ img: src, bbox, headFrac } = chibiRemap(cutout, bbox, opts.headRatio ?? 0.3, opts.headScale));
     const outH = Math.max(8, Math.round(opts.height));
     const outW = Math.max(4, Math.min(outH * 2, Math.round(outH * bbox.w / bbox.h)));
-    let img = downscale(src, bbox, outW, outH, opts.alphaCut ?? 0.5);
+    let img = downscale(src, bbox, outW, outH, opts.alphaCut ?? 0.5, opts.detail ?? 0);
     img = adjust(img, opts);
     const q = quantize(img, opts.colors);
     img = q.img;
@@ -833,7 +857,7 @@
     busy: false
   };
   var SAVE_KEY = "pixelme.settings.v1";
-  var SAVED_IDS = ["tol", "height", "colors", "head", "headline", "sat", "con", "bri", "leg", "split", "speed", "outline", "outline-color", "clean", "preset", "arms", "back", "name"];
+  var SAVED_IDS = ["tol", "height", "detail", "colors", "head", "headline", "sat", "con", "bri", "leg", "split", "speed", "outline", "outline-color", "clean", "preset", "arms", "back", "name"];
   var SAVED_RADIOS = ["bg", "face", "scale"];
   function saveSettings() {
     const o = {};
@@ -879,6 +903,7 @@
     tol: { el: "tol", fmt: (v) => v },
     height: { el: "height", fmt: (v) => `${v}px` },
     colors: { el: "colors", fmt: (v) => `${v}\uC0C9` },
+    detail: { el: "detail", fmt: (v) => `${Math.round(v * 100)}%` },
     head: { el: "head", fmt: (v) => `\xD7${(+v).toFixed(2)}` },
     headline: { el: "headline", fmt: (v) => `${Math.round(v * 100)}%` },
     sat: { el: "sat", fmt: (v) => `\xD7${(+v).toFixed(2)}` },
@@ -1039,7 +1064,8 @@
       headScale: val("head"),
       headRatio: val("headline"),
       clean: $("clean").checked,
-      preset: $("preset").value
+      preset: $("preset").value,
+      detail: val("detail")
     };
     const r = pixelate(state.cutout, opts);
     if (!r) {

@@ -30,7 +30,7 @@ const state = {
 
 // ── 설정 기억 (이 브라우저에만 저장) ──
 const SAVE_KEY = "pixelme.settings.v1";
-const SAVED_IDS = ["tol", "height", "colors", "head", "headline", "sat", "con", "bri", "leg", "split", "speed", "outline", "outline-color", "clean", "preset", "arms", "back", "name"];
+const SAVED_IDS = ["tol", "height", "detail", "colors", "head", "headline", "sat", "con", "bri", "leg", "split", "speed", "outline", "outline-color", "clean", "preset", "arms", "back", "name"];
 const SAVED_RADIOS = ["bg", "face", "scale"];
 function saveSettings() {
   const o = {};
@@ -55,6 +55,7 @@ const sliders = {
   tol: { el: "tol", fmt: (v) => v },
   height: { el: "height", fmt: (v) => `${v}px` },
   colors: { el: "colors", fmt: (v) => `${v}색` },
+  detail: { el: "detail", fmt: (v) => `${Math.round(v * 100)}%` },
   head: { el: "head", fmt: (v) => `×${(+v).toFixed(2)}` },
   headline: { el: "headline", fmt: (v) => `${Math.round(v * 100)}%` },
   sat: { el: "sat", fmt: (v) => `×${(+v).toFixed(2)}` },
@@ -204,7 +205,7 @@ function runPixel() {
   const opts = {
     height: val("height"), colors: val("colors"), saturation: val("sat"), contrast: val("con"),
     brightness: val("bri"), headScale: val("head"), headRatio: val("headline"), clean: $("clean").checked,
-    preset: $("preset").value,
+    preset: $("preset").value, detail: val("detail"),
   };
   const r = P.pixelate(state.cutout, opts);
   if (!r) { state.base = null; return; }

@@ -137,7 +137,8 @@ export function chibiRemap(img, bbox, headRatio = 0.3, headScale = 1.0) {
 }
 
 // ── 축소: 상자 평균 (알파 가중), 알파는 0/255 로 ──
-export function downscale(img, bbox, outW, outH, alphaCut = 0.5) {
+//  detail(0~1): 칸 안에 어두운 선·눈 같은 것이 있으면 그 색 쪽으로 당겨서 뭉개지지 않게 함
+export function downscale(img, bbox, outW, outH, alphaCut = 0.5, detail = 0) {
   const out = makeImg(outW, outH);
   const sx = bbox.w / outW, sy = bbox.h / outH;
   for (let oy = 0; oy < outH; oy++) {
@@ -145,6 +146,7 @@ export function downscale(img, bbox, outW, outH, alphaCut = 0.5) {
     for (let ox = 0; ox < outW; ox++) {
       const x0 = bbox.x + ox * sx, x1 = x0 + sx;
       let r = 0, g = 0, b = 0, a = 0, area = 0;
+      const lum = detail > 0 ? [] : null;
       for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
         if (y < 0 || y >= img.height) continue;
         const wy = Math.min(y + 1, y1) - Math.max(y, y0);
@@ -155,11 +157,23 @@ export function downscale(img, bbox, outW, outH, alphaCut = 0.5) {
           const al = img.data[p + 3] / 255;
           r += img.data[p] * al * wgt; g += img.data[p + 1] * al * wgt; b += img.data[p + 2] * al * wgt;
           a += al * wgt; area += wgt;
+          if (lum && al > 0.5) lum.push([0.299 * img.data[p] + 0.587 * img.data[p + 1] + 0.114 * img.data[p + 2], p]);
         }
       }
       const d = idx(out, ox, oy);
       if (area > 0 && a / area >= alphaCut) {
-        out.data[d] = r / a; out.data[d + 1] = g / a; out.data[d + 2] = b / a; out.data[d + 3] = 255;
+        let R = r / a, G = g / a, B = b / a;
+        if (lum && lum.length >= 4) {
+          lum.sort((u, v) => u[0] - v[0]);
+          const n = Math.max(1, Math.floor(lum.length / 4));
+          let dr = 0, dg = 0, db = 0, dl = 0;
+          for (let i = 0; i < n; i++) { const q = lum[i][1]; dr += img.data[q]; dg += img.data[q + 1]; db += img.data[q + 2]; dl += lum[i][0]; }
+          dr /= n; dg /= n; db /= n; dl /= n;
+          const spread = (0.299 * R + 0.587 * G + 0.114 * B) - dl;
+          const t = detail * Math.max(0, Math.min(1, (spread - 20) / 45));
+          R += (dr - R) * t; G += (dg - G) * t; B += (db - B) * t;
+        }
+        out.data[d] = R; out.data[d + 1] = G; out.data[d + 2] = B; out.data[d + 3] = 255;
       }
     }
   }
@@ -322,7 +336,7 @@ export function pixelate(cutout, opts) {
   if (opts.headScale > 1.001) ({ img: src, bbox, headFrac } = chibiRemap(cutout, bbox, opts.headRatio ?? 0.3, opts.headScale));
   const outH = Math.max(8, Math.round(opts.height));
   const outW = Math.max(4, Math.min(outH * 2, Math.round(outH * bbox.w / bbox.h)));
-  let img = downscale(src, bbox, outW, outH, opts.alphaCut ?? 0.5);
+  let img = downscale(src, bbox, outW, outH, opts.alphaCut ?? 0.5, opts.detail ?? 0);
   img = adjust(img, opts);
   const q = quantize(img, opts.colors);
   img = q.img;
