@@ -6,6 +6,7 @@ import { ANIMS, buildFrames } from "./animate.js";
 import { buildSheet, encodeGif } from "./export.js";
 import { aiRemoveBackground } from "./bgremove.js";
 import { SAMPLE_PNG } from "./sample-data.js";
+import { initViews, charChanged, tickViews } from "./views.js";
 
 const $ = (id) => document.getElementById(id);
 const WORK_MAX = 900; // 처리용 사진 최대 크기(긴 변)
@@ -134,6 +135,8 @@ window.addEventListener("paste", (e) => {
   const f = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
   if (f) loadFile(f);
 });
+$("cta-pick").addEventListener("click", () => $("file").click());
+$("cta-sample").addEventListener("click", () => $("sample").click());
 $("sample").addEventListener("click", async () => {
   const blob = await (await fetch(SAMPLE_PNG)).blob();
   document.querySelector("input[name=bg][value=flat]").click();
@@ -152,6 +155,7 @@ async function loadFile(blob) {
   state.edits = new Map(); state.undo = []; state.editKey = "";
   $("empty").hidden = true;
   $("result").hidden = false;
+  if (window.matchMedia("(max-width: 900px)").matches) $("result").scrollIntoView({ behavior: "smooth" });
   schedule("bg");
 }
 
@@ -244,6 +248,7 @@ function runAnim() {
   buildAnimViews();
   for (const id of ["dl-sheet", "dl-gif", "dl-base"]) $(id).disabled = false;
   $("base-size").textContent = `${state.base.width}×${state.base.height}px · 한 칸 ${state.frames.fw}×${state.frames.fh}px`;
+  charChanged();
 }
 
 // 레트로 색 모음을 쓰면 외곽선도 그 모음의 가장 어두운 색으로
@@ -390,6 +395,7 @@ function tick(t) {
     ctx.drawImage(v.canvases[i], 0, 0, v.cv.width, v.cv.height);
   }
   game.step(t);
+  tickViews(t);
   requestAnimationFrame(tick);
 }
 
@@ -496,5 +502,6 @@ function download(blob, name) {
 }
 
 requestAnimationFrame(tick);
+initViews({ getState: () => state, download, fileName });
 // 테스트용
 window.__pixelme = { state, loadFile };
