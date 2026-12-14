@@ -553,10 +553,10 @@
     anims.walk_down = frontWalk(src);
     anims.walk_up = frontWalk(opts.back === false ? src : makeBack(src, headRows, palette));
     const right = [
-      frame({ body: { dy: 1 }, a: { dx: stride, dark: true }, b: { dx: -stride }, front: "b", armL: { dx: -sw, dy: 1, dark: true }, armR: { dx: sw, dy: 1 } }),
-      frame({ a: { dark: true }, b: { lift }, front: "b", armL: { dark: true } }),
-      frame({ body: { dy: 1 }, a: { dx: -stride, dark: true }, b: { dx: stride }, front: "b", armL: { dx: sw, dy: 1, dark: true }, armR: { dx: -sw, dy: 1 } }),
-      frame({ a: { lift, dark: true }, front: "b", armL: { dark: true } })
+      frame({ body: { dy: 1 }, a: { dx: stride, dark: true }, b: { dx: -stride }, front: "b", armL: { dy: 1 - sw }, armR: { dy: 1 } }),
+      frame({ a: { dark: true }, b: { lift }, front: "b" }),
+      frame({ body: { dy: 1 }, a: { dx: -stride, dark: true }, b: { dx: stride }, front: "b", armL: { dy: 1 }, armR: { dy: 1 - sw } }),
+      frame({ a: { lift, dark: true }, front: "b" })
     ];
     anims.walk_right = right;
     anims.walk_left = right.map(flipX);

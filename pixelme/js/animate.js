@@ -115,11 +115,12 @@ export function buildFrames(base, palette, opts) {
   anims.walk_down = frontWalk(src);
   anims.walk_up = frontWalk(opts.back === false ? src : makeBack(src, headRows, palette));
   // 옆 걷기: 왼쪽 반(a)을 먼 다리로 보고 어둡게, 앞뒤로 엇갈림. 팔은 다리와 반대로
+  // 팔은 옆으로 빼면 몸통과 떨어져 보여서, 위아래로만 엇갈리게 흔듦
   const right = [
-    frame({ body: { dy: 1 }, a: { dx: stride, dark: true }, b: { dx: -stride }, front: "b", armL: { dx: -sw, dy: 1, dark: true }, armR: { dx: sw, dy: 1 } }),
-    frame({ a: { dark: true }, b: { lift }, front: "b", armL: { dark: true } }),
-    frame({ body: { dy: 1 }, a: { dx: -stride, dark: true }, b: { dx: stride }, front: "b", armL: { dx: sw, dy: 1, dark: true }, armR: { dx: -sw, dy: 1 } }),
-    frame({ a: { lift, dark: true }, front: "b", armL: { dark: true } }),
+    frame({ body: { dy: 1 }, a: { dx: stride, dark: true }, b: { dx: -stride }, front: "b", armL: { dy: 1 - sw }, armR: { dy: 1 } }),
+    frame({ a: { dark: true }, b: { lift }, front: "b" }),
+    frame({ body: { dy: 1 }, a: { dx: -stride, dark: true }, b: { dx: stride }, front: "b", armL: { dy: 1 }, armR: { dy: 1 - sw } }),
+    frame({ a: { lift, dark: true }, front: "b" }),
   ];
   anims.walk_right = right;
   anims.walk_left = right.map(flipX);
