@@ -955,7 +955,7 @@
   function schedule(stage) {
     const order = { bg: 0, pixel: 1, anim: 2 };
     if (!pending || order[stage] < order[pending]) pending = stage;
-    requestAnimationFrame(run);
+    setTimeout(run, 0);
   }
   async function run() {
     if (!pending || !state.src || state.busy) return;
@@ -973,7 +973,7 @@
       console.error(e);
       state.busy = false;
     }
-    if (pending) requestAnimationFrame(run);
+    if (pending) setTimeout(run, 0);
   }
   $("file").addEventListener("change", (e) => e.target.files[0] && loadFile(e.target.files[0]));
   var drop = $("drop");

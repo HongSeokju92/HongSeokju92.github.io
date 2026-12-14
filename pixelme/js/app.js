@@ -100,10 +100,11 @@ document.querySelectorAll("input[name=bg]").forEach((r) => r.addEventListener("c
 
 // ── 작업 순서: bg → pixel → anim (앞 단계가 바뀌면 뒤 단계 다시) ──
 let pending = null;
+// rAF 대신 setTimeout: 탭이 가려져 있어도 처리가 멈추지 않게
 function schedule(stage) {
   const order = { bg: 0, pixel: 1, anim: 2 };
   if (!pending || order[stage] < order[pending]) pending = stage;
-  requestAnimationFrame(run);
+  setTimeout(run, 0);
 }
 async function run() {
   if (!pending || !state.src || state.busy) return;
@@ -116,7 +117,7 @@ async function run() {
     console.error(e);
     state.busy = false;
   }
-  if (pending) requestAnimationFrame(run);
+  if (pending) setTimeout(run, 0);
 }
 
 // ── 1. 사진 ──
