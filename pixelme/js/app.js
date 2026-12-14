@@ -28,6 +28,28 @@ const state = {
   busy: false,
 };
 
+// ── 설정 기억 (이 브라우저에만 저장) ──
+const SAVE_KEY = "pixelme.settings.v1";
+const SAVED_IDS = ["tol", "height", "colors", "head", "headline", "sat", "con", "bri", "leg", "split", "speed", "outline", "outline-color", "clean", "preset", "arms", "back", "name"];
+const SAVED_RADIOS = ["bg", "face", "scale"];
+function saveSettings() {
+  const o = {};
+  for (const id of SAVED_IDS) { const el = $(id); o[id] = el.type === "checkbox" ? el.checked : el.value; }
+  for (const n of SAVED_RADIOS) o["r:" + n] = radio(n);
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(o)); } catch {}
+}
+function loadSettings() {
+  let o;
+  try { o = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch {}
+  if (!o) return;
+  for (const id of SAVED_IDS) { const el = $(id); if (!(id in o)) continue; if (el.type === "checkbox") el.checked = !!o[id]; else el.value = o[id]; }
+  for (const n of SAVED_RADIOS) { const r = document.querySelector(`input[name=${n}][value="${o["r:" + n]}"]`); if (r) r.checked = true; }
+}
+loadSettings();
+document.addEventListener("change", saveSettings);
+document.addEventListener("input", saveSettings);
+$("reset-settings").addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch {} location.reload(); });
+
 // ── 설정값 ──
 const sliders = {
   tol: { el: "tol", fmt: (v) => v },
@@ -60,9 +82,10 @@ for (const [k, s] of Object.entries(sliders)) {
   });
 }
 for (const id of ["outline", "outline-color"]) $(id).addEventListener("input", () => schedule("anim"));
-$("clean").addEventListener("input", () => schedule("pixel"));
+for (const id of ["clean", "preset"]) $(id).addEventListener("input", () => schedule("pixel"));
+for (const id of ["arms", "back"]) $(id).addEventListener("input", () => schedule("anim"));
 document.querySelectorAll("input[name=face]").forEach((r) => r.addEventListener("change", () => schedule("anim")));
-document.querySelectorAll("input[name=bg]").forEach((r) => r.addEventListener("change", () => {
+function updateBgUi() {
   const m = radio("bg");
   $("tol-field").hidden = m !== "flat";
   $("bg-hint").textContent = {
@@ -70,8 +93,9 @@ document.querySelectorAll("input[name=bg]").forEach((r) => r.addEventListener("c
     flat: "벽이나 하늘처럼 배경이 한 가지 색일 때 빠르고 깔끔해요.",
     none: "이미 배경이 투명한 PNG일 때 고르세요.",
   }[m];
-  schedule("bg");
-}));
+}
+updateBgUi();
+document.querySelectorAll("input[name=bg]").forEach((r) => r.addEventListener("change", () => { updateBgUi(); schedule("bg"); }));
 
 // ── 작업 순서: bg → pixel → anim (앞 단계가 바뀌면 뒤 단계 다시) ──
 let pending = null;
@@ -180,11 +204,13 @@ function runPixel() {
   const opts = {
     height: val("height"), colors: val("colors"), saturation: val("sat"), contrast: val("con"),
     brightness: val("bri"), headScale: val("head"), headRatio: val("headline"), clean: $("clean").checked,
+    preset: $("preset").value,
   };
   const r = P.pixelate(state.cutout, opts);
   if (!r) { state.base = null; return; }
   state.rawBase = r.img;
   state.palette = r.palette;
+  state.headFrac = r.headFrac;
   // 모양이 달라지는 설정이 바뀌면 직접 고친 칸은 버림
   const key = [radio("bg"), opts.height, opts.headScale, opts.headRatio, r.img.width].join("|");
   if (key !== state.editKey) { state.edits = new Map(); state.undo = []; state.editKey = key; }
@@ -208,8 +234,9 @@ function runAnim() {
   if (!state.base) return;
   state.frames = buildFrames(state.base, state.palette, {
     legLine: val("leg"), legSplit: val("split"),
-    outline: $("outline").checked ? hexToRgb($("outline-color").value) : null,
+    outline: $("outline").checked ? outlineColor() : null,
     faceLeft: radio("face") === "left",
+    headFrac: state.headFrac, arms: $("arms").checked, back: $("back").checked,
   });
   drawEditor();
   buildAnimViews();
@@ -217,12 +244,20 @@ function runAnim() {
   $("base-size").textContent = `${state.base.width}×${state.base.height}px · 한 칸 ${state.frames.fw}×${state.frames.fh}px`;
 }
 
+// 레트로 색 모음을 쓰면 외곽선도 그 모음의 가장 어두운 색으로
+function outlineColor() {
+  if ($("preset").value && state.palette.length) {
+    return state.palette.reduce((a, c) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11 ? c : a));
+  }
+  return hexToRgb($("outline-color").value);
+}
+
 // ── 도트 편집기 ──
 let zoom = 8;
 function drawEditor() {
   const b = state.base, f = state.frames, cv = $("cv-base");
   zoom = Math.max(3, Math.floor(Math.min(360 / b.height, 440 / b.width)));
-  const img = $("outline").checked ? P.addOutline(padImg(b, 1), hexToRgb($("outline-color").value)) : padImg(b, 1);
+  const img = $("outline").checked ? P.addOutline(padImg(b, 1), outlineColor()) : padImg(b, 1);
   cv.width = img.width * zoom; cv.height = img.height * zoom;
   const ctx = cv.getContext("2d");
   ctx.imageSmoothingEnabled = false;
@@ -369,7 +404,7 @@ const game = {
     let vx = (k.has("right") ? 1 : 0) - (k.has("left") ? 1 : 0);
     let vy = (k.has("down") ? 1 : 0) - (k.has("up") ? 1 : 0);
     const moving = vx || vy;
-    if (vx > 0) this.dir = "walk_right"; else if (vx < 0) this.dir = "walk_left"; else if (vy) this.dir = "walk_down";
+    if (vx > 0) this.dir = "walk_right"; else if (vx < 0) this.dir = "walk_left"; else if (vy < 0) this.dir = "walk_up"; else if (vy > 0) this.dir = "walk_down";
     const speed = 0.07 * sp * dt;
     this.x = Math.max(20, Math.min(this.cv.width - 20, this.x + vx * speed));
     this.y = Math.max(40, Math.min(this.cv.height - 4, this.y + vy * speed));
@@ -379,7 +414,6 @@ const game = {
     else { this.jumpAt = -1; frame = Math.floor((t * sp) / ANIMS.find((a) => a.name === anim).duration); }
     const list = this.sprites[anim];
     const img = list[frame % list.length];
-    if (!moving && !jumping && this.dir !== "walk_down") { /* 옆을 보고 멈추면 그 방향 첫 칸 */ }
     const footY = (f.fh - 1) * Z;
     ctx.fillStyle = "rgba(0,0,0,.18)";
     ctx.beginPath(); ctx.ellipse(this.x, this.y, f.fw * Z * 0.3, Z * 2, 0, 0, Math.PI * 2); ctx.fill();
@@ -436,7 +470,7 @@ $("dl-gif").addEventListener("click", () => {
 });
 $("dl-base").addEventListener("click", async () => {
   let img = padImg(state.base, 1);
-  if ($("outline").checked) img = P.addOutline(img, hexToRgb($("outline-color").value));
+  if ($("outline").checked) img = P.addOutline(img, outlineColor());
   download(await canvasBlob(toCanvas(P.scaleNearest(img, scale()))), `${fileName()}_base.png`);
 });
 

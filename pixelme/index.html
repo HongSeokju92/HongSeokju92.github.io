@@ -27,6 +27,7 @@
           <span class="drop__small">사람·반려동물 전신 사진이 잘 나와요. 사진은 이 기기 밖으로 나가지 않습니다.</span>
         </label>
         <button class="link" id="sample">예시 사진으로 해 보기</button>
+        <button class="link link--muted" id="reset-settings">설정 처음대로</button>
       </section>
 
       <section class="card" id="step-bg">
@@ -53,6 +54,15 @@
         <div class="field"><label>채도 <output id="sat-out"></output></label><input type="range" id="sat" min="0.5" max="2" step="0.05" value="1.2"></div>
         <div class="field"><label>대비 <output id="con-out"></output></label><input type="range" id="con" min="0.6" max="1.8" step="0.05" value="1.1"></div>
         <div class="field"><label>밝기 <output id="bri-out"></output></label><input type="range" id="bri" min="-60" max="60" step="2" value="0"></div>
+        <div class="field"><label>색 모음</label>
+          <select id="preset">
+            <option value="">사진 색 그대로</option>
+            <option value="sweetie16">Sweetie 16</option>
+            <option value="pico8">PICO-8 (16색)</option>
+            <option value="gameboy">게임보이 (4색)</option>
+            <option value="mono">흑백 (4색)</option>
+          </select>
+        </div>
         <div class="row">
           <label class="check"><input type="checkbox" id="outline" checked> 외곽선</label>
           <input type="color" id="outline-color" value="#181425" title="외곽선 색">
@@ -68,6 +78,10 @@
         <div class="seg" id="face">
           <label><input type="radio" name="face" value="right" checked><span>사진이 정면·오른쪽을 봄</span></label>
           <label><input type="radio" name="face" value="left"><span>왼쪽을 봄</span></label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="arms" checked> 팔 흔들기</label>
+          <label class="check"><input type="checkbox" id="back" checked> 뒷모습 만들기</label>
         </div>
         <p class="hint">미리보기의 주황 선이 다리 시작, 하늘색 선이 두 다리를 나누는 곳이에요. 반려동물 옆모습이면 앞다리·뒷다리가 나뉘게 맞추세요.</p>
       </section>
@@ -90,7 +104,7 @@
         </div>
         <details class="howto">
           <summary>게임에서 쓰는 법</summary>
-          <p>시트는 줄마다 동작 하나입니다: <code>idle</code>(2), <code>walk_down</code>(4), <code>walk_right</code>(4), <code>walk_left</code>(4), <code>jump</code>(4). 모든 칸 크기가 같고, 발바닥은 칸 아래에서 1픽셀 위 가운데입니다.</p>
+          <p>시트는 줄마다 동작 하나입니다: <code>idle</code>(2), <code>walk_down</code>(4), <code>walk_up</code>(4), <code>walk_right</code>(4), <code>walk_left</code>(4), <code>jump</code>(4). 모든 칸 크기가 같고, 발바닥은 칸 아래에서 1픽셀 위 가운데입니다.</p>
           <p>JSON은 Aseprite 형식이라 Phaser 3에서 바로 됩니다.</p>
           <pre><code>this.load.aseprite('hero', 'character.png', 'character.json');
 // create()

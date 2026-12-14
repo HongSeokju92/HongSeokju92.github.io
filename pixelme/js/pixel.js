@@ -131,7 +131,9 @@ export function chibiRemap(img, bbox, headRatio = 0.3, headScale = 1.0) {
     }
   }
   const nb = alphaBBox(out) || { x: 0, y: 0, w: outW, h: outH };
-  return { img: out, bbox: nb };
+  // 줄인 뒤 머리 끝이 어디쯤인지 (뒷모습·팔 나누기에 씀)
+  const headFrac = Math.max(0.05, Math.min(0.9, (outHeadH - nb.y) / nb.h));
+  return { img: out, bbox: nb, headFrac };
 }
 
 // ── 축소: 상자 평균 (알파 가중), 알파는 0/255 로 ──
@@ -316,14 +318,45 @@ export function scaleNearest(img, s) {
 export function pixelate(cutout, opts) {
   let bbox = alphaBBox(cutout, 100);
   if (!bbox) return null;
-  let src = cutout;
-  if (opts.headScale > 1.001) ({ img: src, bbox } = chibiRemap(cutout, bbox, opts.headRatio ?? 0.3, opts.headScale));
+  let src = cutout, headFrac = opts.headRatio ?? 0.3;
+  if (opts.headScale > 1.001) ({ img: src, bbox, headFrac } = chibiRemap(cutout, bbox, opts.headRatio ?? 0.3, opts.headScale));
   const outH = Math.max(8, Math.round(opts.height));
   const outW = Math.max(4, Math.min(outH * 2, Math.round(outH * bbox.w / bbox.h)));
   let img = downscale(src, bbox, outW, outH, opts.alphaCut ?? 0.5);
   img = adjust(img, opts);
   const q = quantize(img, opts.colors);
   img = q.img;
+  let palette = q.palette;
+  if (opts.preset && PALETTES[opts.preset]) ({ img, palette } = mapToPreset(img, opts.preset));
   if (opts.clean !== false) img = cleanup(img);
-  return { img, palette: q.palette };
+  return { img, palette, headFrac };
+}
+
+// ── 레트로 색 모음 ──
+const hex = (list) => list.map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
+export const PALETTES = {
+  gameboy: { label: "게임보이 (4색)", colors: hex(["0f380f", "306230", "8bac0f", "9bbc0f"]), byLuma: true },
+  mono: { label: "흑백 (4색)", colors: hex(["1a1a1a", "5c5c5c", "a8a8a8", "f2f2f2"]), byLuma: true },
+  pico8: { label: "PICO-8 (16색)", colors: hex(["000000", "1d2b53", "7e2553", "008751", "ab5236", "5f574f", "c2c3c7", "fff1e8", "ff004d", "ffa300", "ffec27", "00e436", "29adff", "83769c", "ff77a8", "ffccaa"]) },
+  sweetie16: { label: "Sweetie 16", colors: hex(["1a1c2c", "5d275d", "b13e53", "ef7d57", "ffcd75", "a7f070", "38b764", "257179", "29366f", "3b5dc9", "41a6f6", "73eff7", "f4f4f4", "94b0c2", "566c86", "333c57"]) },
+};
+
+export function mapToPreset(img, key) {
+  const pre = PALETTES[key], out = cloneImg(img), d = out.data;
+  const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+  let lo = 255, hi = 0;
+  if (pre.byLuma) for (let p = 0; p < d.length; p += 4) if (d[p + 3]) { const l = luma(d[p], d[p + 1], d[p + 2]); if (l < lo) lo = l; if (l > hi) hi = l; }
+  const used = new Map();
+  for (let p = 0; p < d.length; p += 4) {
+    if (!d[p + 3]) continue;
+    let c;
+    if (pre.byLuma) {
+      // 밝기 순서로 나눠 담아서 대비가 살아 있게
+      const t = hi > lo ? (luma(d[p], d[p + 1], d[p + 2]) - lo) / (hi - lo) : 0.5;
+      c = pre.colors[Math.min(pre.colors.length - 1, Math.floor(t * pre.colors.length))];
+    } else c = nearestColor(pre.colors, d[p], d[p + 1], d[p + 2]);
+    d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2];
+    used.set(c.join(), c);
+  }
+  return { img: out, palette: pre.colors.map((c) => c.slice()) };
 }

@@ -152,7 +152,8 @@
       }
     }
     const nb = alphaBBox(out) || { x: 0, y: 0, w: outW, h: outH };
-    return { img: out, bbox: nb };
+    const headFrac = Math.max(0.05, Math.min(0.9, (outHeadH - nb.y) / nb.h));
+    return { img: out, bbox: nb, headFrac };
   }
   function downscale(img, bbox, outW, outH, alphaCut = 0.5) {
     const out = makeImg(outW, outH);
@@ -372,39 +373,78 @@
   function pixelate(cutout, opts) {
     let bbox = alphaBBox(cutout, 100);
     if (!bbox) return null;
-    let src = cutout;
-    if (opts.headScale > 1.001) ({ img: src, bbox } = chibiRemap(cutout, bbox, opts.headRatio ?? 0.3, opts.headScale));
+    let src = cutout, headFrac = opts.headRatio ?? 0.3;
+    if (opts.headScale > 1.001) ({ img: src, bbox, headFrac } = chibiRemap(cutout, bbox, opts.headRatio ?? 0.3, opts.headScale));
     const outH = Math.max(8, Math.round(opts.height));
     const outW = Math.max(4, Math.min(outH * 2, Math.round(outH * bbox.w / bbox.h)));
     let img = downscale(src, bbox, outW, outH, opts.alphaCut ?? 0.5);
     img = adjust(img, opts);
     const q = quantize(img, opts.colors);
     img = q.img;
+    let palette = q.palette;
+    if (opts.preset && PALETTES[opts.preset]) ({ img, palette } = mapToPreset(img, opts.preset));
     if (opts.clean !== false) img = cleanup(img);
-    return { img, palette: q.palette };
+    return { img, palette, headFrac };
+  }
+  var hex = (list) => list.map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
+  var PALETTES = {
+    gameboy: { label: "\uAC8C\uC784\uBCF4\uC774 (4\uC0C9)", colors: hex(["0f380f", "306230", "8bac0f", "9bbc0f"]), byLuma: true },
+    mono: { label: "\uD751\uBC31 (4\uC0C9)", colors: hex(["1a1a1a", "5c5c5c", "a8a8a8", "f2f2f2"]), byLuma: true },
+    pico8: { label: "PICO-8 (16\uC0C9)", colors: hex(["000000", "1d2b53", "7e2553", "008751", "ab5236", "5f574f", "c2c3c7", "fff1e8", "ff004d", "ffa300", "ffec27", "00e436", "29adff", "83769c", "ff77a8", "ffccaa"]) },
+    sweetie16: { label: "Sweetie 16", colors: hex(["1a1c2c", "5d275d", "b13e53", "ef7d57", "ffcd75", "a7f070", "38b764", "257179", "29366f", "3b5dc9", "41a6f6", "73eff7", "f4f4f4", "94b0c2", "566c86", "333c57"]) }
+  };
+  function mapToPreset(img, key) {
+    const pre = PALETTES[key], out = cloneImg(img), d = out.data;
+    const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+    let lo = 255, hi = 0;
+    if (pre.byLuma) {
+      for (let p = 0; p < d.length; p += 4) if (d[p + 3]) {
+        const l = luma(d[p], d[p + 1], d[p + 2]);
+        if (l < lo) lo = l;
+        if (l > hi) hi = l;
+      }
+    }
+    const used = /* @__PURE__ */ new Map();
+    for (let p = 0; p < d.length; p += 4) {
+      if (!d[p + 3]) continue;
+      let c;
+      if (pre.byLuma) {
+        const t = hi > lo ? (luma(d[p], d[p + 1], d[p + 2]) - lo) / (hi - lo) : 0.5;
+        c = pre.colors[Math.min(pre.colors.length - 1, Math.floor(t * pre.colors.length))];
+      } else c = nearestColor(pre.colors, d[p], d[p + 1], d[p + 2]);
+      d[p] = c[0];
+      d[p + 1] = c[1];
+      d[p + 2] = c[2];
+      used.set(c.join(), c);
+    }
+    return { img: out, palette: pre.colors.map((c) => c.slice()) };
   }
 
   // js/animate.js
   var ANIMS = [
     { name: "idle", label: "\uAC00\uB9CC\uD788", duration: 420 },
     { name: "walk_down", label: "\uC815\uBA74 \uAC77\uAE30", duration: 150 },
+    { name: "walk_up", label: "\uB4A4\uB85C \uAC77\uAE30", duration: 150 },
     { name: "walk_right", label: "\uC624\uB978\uCABD \uAC77\uAE30", duration: 140 },
     { name: "walk_left", label: "\uC67C\uCABD \uAC77\uAE30", duration: 140 },
     { name: "jump", label: "\uC810\uD504", duration: 120 }
   ];
+  var opaque = (img, x, y) => x >= 0 && y >= 0 && x < img.width && y < img.height && img.data[(y * img.width + x) * 4 + 3] > 0;
   function buildFrames(base, palette, opts) {
     const w = base.width, h = base.height;
     const lift = Math.max(1, Math.round(h / 24));
     const stride = Math.max(1, Math.round(h / 18));
+    const swing = Math.max(1, Math.round(h / 40));
     const jumpH = Math.max(2, Math.round(h / 8));
     const padX = stride + 1, padTop = jumpH + 1, padBottom = 1;
     const fw = w + padX * 2, fh = h + padTop + padBottom;
     const src = opts.faceLeft ? flipX(base) : base;
     const legY = Math.min(h - 1, Math.max(1, Math.round(h * opts.legLine)));
+    const headRows = Math.max(1, Math.round(h * (opts.headFrac ?? 0.3)));
     const footRows = Math.max(2, Math.round((h - legY) * 0.35));
     let lx0 = w, lx1 = -1;
     for (let y = h - footRows; y < h; y++) for (let x = 0; x < w; x++) {
-      if (src.data[(y * w + x) * 4 + 3] > 0) {
+      if (opaque(src, x, y)) {
         if (x < lx0) lx0 = x;
         if (x > lx1) lx1 = x;
       }
@@ -415,30 +455,46 @@
     }
     const legX0 = Math.max(0, lx0 - 1), legX1 = Math.min(w - 1, lx1 + 1);
     const splitX = Math.round(lx0 + (lx1 - lx0 + 1) * opts.legSplit);
-    const isLegPx = (x, y) => y >= legY && x >= legX0 && x <= legX1;
+    const armY0 = headRows + 1, armY1 = Math.min(h - 1, legY + Math.round((h - legY) * 0.35));
+    let armL = 0, armR = 0;
+    for (let y = armY0; y <= armY1; y++) for (let x = 0; x < w; x++) {
+      if (!opaque(src, x, y)) continue;
+      if (x < legX0) armL++;
+      else if (x > legX1) armR++;
+    }
+    const useArms = opts.arms !== false && armL >= 2 && armR >= 2;
+    const partOf = (x, y) => {
+      if (y >= legY && x >= legX0 && x <= legX1) return x < splitX ? "legA" : "legB";
+      if (useArms && y >= armY0 && y <= armY1) {
+        if (x < legX0) return "armL";
+        if (x > legX1) return "armR";
+      }
+      return "body";
+    };
+    const parts = new Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) parts[y * w + x] = partOf(x, y);
     const shadeCache = /* @__PURE__ */ new Map();
     const shade = (r, g, b) => {
       const key = r << 16 | g << 8 | b;
       if (!shadeCache.has(key)) shadeCache.set(key, palette.length ? nearestColor(palette, r * 0.72, g * 0.72, b * 0.78) : [r * 0.72, g * 0.72, b * 0.78]);
       return shadeCache.get(key);
     };
-    function drawPart(dst, part, { dx = 0, dy = 0, lift: L = 0, dark = false }) {
+    function drawPart(dst, img, part, { dx = 0, dy = 0, lift: L = 0, dark = false }) {
+      const isLeg = part === "legA" || part === "legB";
       for (let y = 0; y < h; y++) {
         let ty = y;
-        if (part !== "body") {
+        if (isLeg) {
           if (y < legY + L) continue;
           ty = y - L;
         }
         for (let x = 0; x < w; x++) {
-          if (part === "body" ? isLegPx(x, y) : !isLegPx(x, y)) continue;
-          if (part === "legA" && x >= splitX) continue;
-          if (part === "legB" && x < splitX) continue;
+          if (parts[y * w + x] !== part) continue;
           const s = (y * w + x) * 4;
-          if (src.data[s + 3] === 0) continue;
+          if (img.data[s + 3] === 0) continue;
           const X = x + padX + dx, Y = ty + padTop + dy;
           if (X < 0 || Y < 0 || X >= fw || Y >= fh) continue;
           const d = (Y * fw + X) * 4;
-          let r = src.data[s], g = src.data[s + 1], b = src.data[s + 2];
+          let r = img.data[s], g = img.data[s + 1], b = img.data[s + 2];
           if (dark) [r, g, b] = shade(r, g, b);
           dst.data[d] = r;
           dst.data[d + 1] = g;
@@ -447,42 +503,82 @@
         }
       }
     }
-    function frame(pose) {
-      const img = makeImg(fw, fh);
-      const all = pose.all || { dx: 0, dy: 0 };
-      const add = (p) => ({ ...p, dx: (p.dx || 0) + (all.dx || 0), dy: (p.dy || 0) + (all.dy || 0) });
-      const backKey = pose.front === "a" ? "b" : "a";
-      const order = [backKey, backKey === "a" ? "b" : "a"];
-      for (const k of order) drawPart(img, k === "a" ? "legA" : "legB", add(pose[k] || {}));
-      drawPart(img, "body", add(pose.body || {}));
-      return opts.outline ? addOutline(img, opts.outline) : img;
+    function frame(pose, img = src) {
+      const out = makeImg(fw, fh);
+      const all = pose.all || {};
+      const add = (p) => ({ ...p, dx: (p?.dx || 0) + (all.dx || 0), dy: (p?.dy || 0) + (all.dy || 0) });
+      const back = pose.front === "a" ? "b" : "a";
+      const order = [back, back === "a" ? "b" : "a"];
+      for (const k of order) drawPart(out, img, k === "a" ? "legA" : "legB", add(pose[k]));
+      const arms = [["armL", pose.armL], ["armR", pose.armR]];
+      for (const [k, p] of arms) if (p?.dark) drawPart(out, img, k, add(p));
+      drawPart(out, img, "body", add(pose.body));
+      for (const [k, p] of arms) if (!p?.dark) drawPart(out, img, k, add(p));
+      return opts.outline ? addOutline(out, opts.outline) : out;
     }
+    const sw = useArms ? swing : 0;
+    const down1 = { body: { dy: 1 }, armL: { dy: 1 }, armR: { dy: 1 } };
     const anims = {};
-    anims.idle = [
-      frame({}),
-      frame({ body: { dy: 1 } })
+    anims.idle = [frame({}), frame(down1)];
+    const frontWalk = (img) => [
+      frame({ a: { lift }, armR: { dy: -sw } }, img),
+      frame(down1, img),
+      frame({ b: { lift }, armL: { dy: -sw } }, img),
+      frame(down1, img)
     ];
-    anims.walk_down = [
-      frame({ a: { lift } }),
-      frame({ body: { dy: 1 } }),
-      frame({ b: { lift } }),
-      frame({ body: { dy: 1 } })
-    ];
+    anims.walk_down = frontWalk(src);
+    anims.walk_up = frontWalk(opts.back === false ? src : makeBack(src, headRows, palette));
     const right = [
-      frame({ body: { dy: 1 }, a: { dx: stride, dark: true }, b: { dx: -stride }, front: "b" }),
-      frame({ a: { dx: 0, dark: true }, b: { dx: 0, lift }, front: "b" }),
-      frame({ body: { dy: 1 }, a: { dx: -stride, dark: true }, b: { dx: stride }, front: "b" }),
-      frame({ a: { dx: 0, lift, dark: true }, b: { dx: 0 }, front: "b" })
+      frame({ body: { dy: 1 }, a: { dx: stride, dark: true }, b: { dx: -stride }, front: "b", armL: { dx: -sw, dy: 1, dark: true }, armR: { dx: sw, dy: 1 } }),
+      frame({ a: { dark: true }, b: { lift }, front: "b", armL: { dark: true } }),
+      frame({ body: { dy: 1 }, a: { dx: -stride, dark: true }, b: { dx: stride }, front: "b", armL: { dx: sw, dy: 1, dark: true }, armR: { dx: -sw, dy: 1 } }),
+      frame({ a: { lift, dark: true }, front: "b", armL: { dark: true } })
     ];
     anims.walk_right = right;
     anims.walk_left = right.map(flipX);
     anims.jump = [
-      frame({ body: { dy: 1 } }),
-      frame({ all: { dy: -jumpH }, a: { lift }, b: { lift } }),
+      frame(down1),
+      frame({ all: { dy: -jumpH }, a: { lift }, b: { lift }, armL: { dy: -sw }, armR: { dy: -sw } }),
       frame({ all: { dy: -Math.ceil(jumpH / 2) } }),
-      frame({ body: { dy: 1 } })
+      frame(down1)
     ];
-    return { fw, fh, anims, legY, splitX, legX0, legX1, padX, padTop };
+    return { fw, fh, anims, legY, splitX, legX0, legX1, padX, padTop, useArms, headRows };
+  }
+  function makeBack(img, headRows, palette) {
+    const w = img.width, out = cloneImg(img);
+    const counts = /* @__PURE__ */ new Map();
+    const top = Math.max(1, Math.round(headRows * 0.35));
+    for (let y = 0; y < top; y++) for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      if (!img.data[p + 3]) continue;
+      const k = img.data[p] << 16 | img.data[p + 1] << 8 | img.data[p + 2];
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    if (!counts.size) return out;
+    let hair = 0, best = -1;
+    for (const [k, c] of counts) if (c > best) {
+      best = c;
+      hair = k;
+    }
+    const hc = [hair >> 16, hair >> 8 & 255, hair & 255];
+    const dark = palette.length ? nearestColor(palette, hc[0] * 0.7, hc[1] * 0.7, hc[2] * 0.7) : hc.map((v) => v * 0.7);
+    let x0 = w, x1 = -1;
+    for (let y = 0; y < headRows; y++) for (let x = 0; x < w; x++) if (img.data[(y * w + x) * 4 + 3]) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+    }
+    const cx = Math.round((x0 + x1) / 2);
+    for (let y = 0; y < headRows; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = (y * w + x) * 4;
+        if (!img.data[p + 3]) continue;
+        const c = y >= top && y < headRows - 1 && x === cx ? dark : hc;
+        out.data[p] = c[0];
+        out.data[p + 1] = c[1];
+        out.data[p + 2] = c[2];
+      }
+    }
+    return out;
   }
 
   // js/export.js
@@ -736,6 +832,49 @@
     color: null,
     busy: false
   };
+  var SAVE_KEY = "pixelme.settings.v1";
+  var SAVED_IDS = ["tol", "height", "colors", "head", "headline", "sat", "con", "bri", "leg", "split", "speed", "outline", "outline-color", "clean", "preset", "arms", "back", "name"];
+  var SAVED_RADIOS = ["bg", "face", "scale"];
+  function saveSettings() {
+    const o = {};
+    for (const id of SAVED_IDS) {
+      const el = $(id);
+      o[id] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    for (const n of SAVED_RADIOS) o["r:" + n] = radio(n);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(o));
+    } catch {
+    }
+  }
+  function loadSettings() {
+    let o;
+    try {
+      o = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    } catch {
+    }
+    if (!o) return;
+    for (const id of SAVED_IDS) {
+      const el = $(id);
+      if (!(id in o)) continue;
+      if (el.type === "checkbox") el.checked = !!o[id];
+      else el.value = o[id];
+    }
+    for (const n of SAVED_RADIOS) {
+      const r = document.querySelector(`input[name=${n}][value="${o["r:" + n]}"]`);
+      if (r) r.checked = true;
+    }
+  }
+  loadSettings();
+  document.addEventListener("change", saveSettings);
+  document.addEventListener("input", saveSettings);
+  $("reset-settings").addEventListener("click", () => {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+    }
+    location.reload();
+  });
   var sliders = {
     tol: { el: "tol", fmt: (v) => v },
     height: { el: "height", fmt: (v) => `${v}px` },
@@ -770,9 +909,10 @@
     });
   }
   for (const id of ["outline", "outline-color"]) $(id).addEventListener("input", () => schedule("anim"));
-  $("clean").addEventListener("input", () => schedule("pixel"));
+  for (const id of ["clean", "preset"]) $(id).addEventListener("input", () => schedule("pixel"));
+  for (const id of ["arms", "back"]) $(id).addEventListener("input", () => schedule("anim"));
   document.querySelectorAll("input[name=face]").forEach((r) => r.addEventListener("change", () => schedule("anim")));
-  document.querySelectorAll("input[name=bg]").forEach((r) => r.addEventListener("change", () => {
+  function updateBgUi() {
     const m = radio("bg");
     $("tol-field").hidden = m !== "flat";
     $("bg-hint").textContent = {
@@ -780,6 +920,10 @@
       flat: "\uBCBD\uC774\uB098 \uD558\uB298\uCC98\uB7FC \uBC30\uACBD\uC774 \uD55C \uAC00\uC9C0 \uC0C9\uC77C \uB54C \uBE60\uB974\uACE0 \uAE54\uB054\uD574\uC694.",
       none: "\uC774\uBBF8 \uBC30\uACBD\uC774 \uD22C\uBA85\uD55C PNG\uC77C \uB54C \uACE0\uB974\uC138\uC694."
     }[m];
+  }
+  updateBgUi();
+  document.querySelectorAll("input[name=bg]").forEach((r) => r.addEventListener("change", () => {
+    updateBgUi();
     schedule("bg");
   }));
   var pending = null;
@@ -894,7 +1038,8 @@
       brightness: val("bri"),
       headScale: val("head"),
       headRatio: val("headline"),
-      clean: $("clean").checked
+      clean: $("clean").checked,
+      preset: $("preset").value
     };
     const r = pixelate(state.cutout, opts);
     if (!r) {
@@ -903,6 +1048,7 @@
     }
     state.rawBase = r.img;
     state.palette = r.palette;
+    state.headFrac = r.headFrac;
     const key = [radio("bg"), opts.height, opts.headScale, opts.headRatio, r.img.width].join("|");
     if (key !== state.editKey) {
       state.edits = /* @__PURE__ */ new Map();
@@ -927,19 +1073,28 @@
     state.frames = buildFrames(state.base, state.palette, {
       legLine: val("leg"),
       legSplit: val("split"),
-      outline: $("outline").checked ? hexToRgb($("outline-color").value) : null,
-      faceLeft: radio("face") === "left"
+      outline: $("outline").checked ? outlineColor() : null,
+      faceLeft: radio("face") === "left",
+      headFrac: state.headFrac,
+      arms: $("arms").checked,
+      back: $("back").checked
     });
     drawEditor();
     buildAnimViews();
     for (const id of ["dl-sheet", "dl-gif", "dl-base"]) $(id).disabled = false;
     $("base-size").textContent = `${state.base.width}\xD7${state.base.height}px \xB7 \uD55C \uCE78 ${state.frames.fw}\xD7${state.frames.fh}px`;
   }
+  function outlineColor() {
+    if ($("preset").value && state.palette.length) {
+      return state.palette.reduce((a, c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11 ? c : a);
+    }
+    return hexToRgb($("outline-color").value);
+  }
   var zoom = 8;
   function drawEditor() {
     const b = state.base, f = state.frames, cv = $("cv-base");
     zoom = Math.max(3, Math.floor(Math.min(360 / b.height, 440 / b.width)));
-    const img = $("outline").checked ? addOutline(padImg(b, 1), hexToRgb($("outline-color").value)) : padImg(b, 1);
+    const img = $("outline").checked ? addOutline(padImg(b, 1), outlineColor()) : padImg(b, 1);
     cv.width = img.width * zoom;
     cv.height = img.height * zoom;
     const ctx = cv.getContext("2d");
@@ -1122,7 +1277,8 @@
       const moving = vx || vy;
       if (vx > 0) this.dir = "walk_right";
       else if (vx < 0) this.dir = "walk_left";
-      else if (vy) this.dir = "walk_down";
+      else if (vy < 0) this.dir = "walk_up";
+      else if (vy > 0) this.dir = "walk_down";
       const speed = 0.07 * sp * dt;
       this.x = Math.max(20, Math.min(this.cv.width - 20, this.x + vx * speed));
       this.y = Math.max(40, Math.min(this.cv.height - 4, this.y + vy * speed));
@@ -1137,8 +1293,6 @@
       }
       const list = this.sprites[anim];
       const img = list[frame % list.length];
-      if (!moving && !jumping && this.dir !== "walk_down") {
-      }
       const footY = (f.fh - 1) * Z;
       ctx.fillStyle = "rgba(0,0,0,.18)";
       ctx.beginPath();
@@ -1222,7 +1376,7 @@
   });
   $("dl-base").addEventListener("click", async () => {
     let img = padImg(state.base, 1);
-    if ($("outline").checked) img = addOutline(img, hexToRgb($("outline-color").value));
+    if ($("outline").checked) img = addOutline(img, outlineColor());
     download(await canvasBlob(toCanvas(scaleNearest(img, scale()))), `${fileName()}_base.png`);
   });
   function toCanvas(img) {
