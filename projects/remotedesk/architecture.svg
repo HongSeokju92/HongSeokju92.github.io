@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 300" font-family="Pretendard, 'Malgun Gothic', system-ui, sans-serif">
+  <defs>
+    <linearGradient id="pc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4C84FF"/><stop offset="1" stop-color="#2554DC"/></linearGradient>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3b6cf6"/></marker>
+  </defs>
+  <style>
+    .lbl{font-size:15px;font-weight:700;fill:#121826}
+    .sub{font-size:12.5px;fill:#5d6679}
+    .box{fill:#ffffff;stroke:#d6dcea;stroke-width:1.5}
+    @media (prefers-color-scheme: dark){ .lbl{fill:#e8ecf3} .sub{fill:#97a1b3} .box{fill:#151b24;stroke:#2f3a4d} }
+  </style>
+
+  <!-- 왼쪽 PC -->
+  <rect class="box" x="20" y="70" width="190" height="150" rx="16"/>
+  <rect x="75" y="92" width="80" height="52" rx="6" fill="url(#pc)"/>
+  <rect x="104" y="144" width="22" height="10" fill="#2554DC"/>
+  <text class="lbl" x="115" y="182" text-anchor="middle">제어하는 PC</text>
+  <text class="sub" x="115" y="202" text-anchor="middle">집 PC · 기기 키 A</text>
+
+  <!-- 오른쪽 PC -->
+  <rect class="box" x="610" y="70" width="190" height="150" rx="16"/>
+  <rect x="665" y="92" width="80" height="52" rx="6" fill="url(#pc)"/>
+  <rect x="694" y="144" width="22" height="10" fill="#2554DC"/>
+  <text class="lbl" x="705" y="182" text-anchor="middle">제어당하는 PC</text>
+  <text class="sub" x="705" y="202" text-anchor="middle">회사 PC · 기기 키 B</text>
+
+  <!-- 중계 서버 -->
+  <rect class="box" x="325" y="150" width="170" height="110" rx="16" stroke-dasharray="5 4"/>
+  <rect x="380" y="168" width="60" height="12" rx="3" fill="#94a3b8"/>
+  <rect x="380" y="184" width="60" height="12" rx="3" fill="#94a3b8"/>
+  <circle cx="388" cy="174" r="2.2" fill="#22c55e"/><circle cx="388" cy="190" r="2.2" fill="#22c55e"/>
+  <text class="lbl" x="410" y="222" text-anchor="middle">중계 서버</text>
+  <text class="sub" x="410" y="242" text-anchor="middle">암호문만 전달 · TCP 47900</text>
+
+  <!-- 경로 -->
+  <path d="M210 160 C 270 160, 290 205, 325 205" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 4"/>
+  <path d="M495 205 C 530 205, 550 160, 610 160" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 4"/>
+
+  <!-- E2E TLS -->
+  <path d="M215 110 L 605 110" stroke="#3b6cf6" stroke-width="3" marker-start="url(#ar)" marker-end="url(#ar)"/>
+  <rect x="270" y="52" width="280" height="40" rx="20" fill="#3b6cf6"/>
+  <text x="410" y="77" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">양방향 인증 TLS (끝단 간 암호화)</text>
+  <text class="sub" x="410" y="134" text-anchor="middle">서로의 지문이 허용 목록에 있어야만 연결</text>
+</svg>
