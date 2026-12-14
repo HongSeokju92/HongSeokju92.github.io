@@ -461,6 +461,10 @@
 
   function renderImage() {
     const box = cvImg.parentElement;
+    // 이미지가 화면 높이의 58%를 넘지 않게 상자 폭을 맞춤
+    const avail = box.parentElement.clientWidth;
+    const maxH = Math.max(240, window.innerHeight * 0.58);
+    box.style.width = Math.round(Math.min(avail, maxH / (S.h / S.w))) + "px";
     const dispW = Math.max(200, box.clientWidth);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const aspect = S.h / S.w;
