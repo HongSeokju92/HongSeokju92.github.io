@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>비전 광학 시뮬레이터</title>
+  <meta name="description" content="머신비전 광학계(센서·렌즈·조리개·작동거리·익스텐션·노출)를 슬라이더로 바꿔 보며 시야, 배율, 피사계심도, 회절, 비네팅, 밝기를 바로 확인하는 웹 시뮬레이터">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="optics.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top__brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <div>
+        <div class="top__title">비전 광학 시뮬레이터</div>
+        <div class="top__sub">얇은 렌즈 모델로 보는 머신비전 광학계</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-tab="sim" role="tab">시뮬레이터</button>
+      <button class="tab" data-tab="design" role="tab">역설계 <span class="soon">준비 중</span></button>
+      <button class="tab" data-tab="light" role="tab">조명 실험실 <span class="soon">준비 중</span></button>
+    </nav>
+    <div class="top__actions">
+      <button class="btn-s" id="btn-share" title="현재 설정을 주소로 복사">설정 링크 복사</button>
+      <button class="btn-s" id="btn-reset">초기화</button>
+      <a class="btn-s" href="../../project.html?id=opticslab">소개</a>
+    </div>
+  </header>
+
+  <main id="tab-sim" class="layout">
+    <aside class="panel controls" id="controls"></aside>
+
+    <section class="stage">
+      <div class="card view">
+        <div class="view__head">
+          <h2>카메라가 보는 이미지</h2>
+          <div class="view__badges" id="view-badges"></div>
+        </div>
+        <div class="view__canvas">
+          <canvas id="cv-image"></canvas>
+          <div class="inset">
+            <canvas id="cv-inset"></canvas>
+            <div class="inset__label" id="inset-label">1:1 픽셀 확대</div>
+          </div>
+          <div class="fov-label" id="fov-label"></div>
+          <div class="scalebar" id="scalebar"><div class="scalebar__bar"></div><span></span></div>
+        </div>
+        <p class="hint">시험 차트의 막대 묶음은 물체 위 실제 크기(µm·mm)로 그렸어요. 슬라이더를 움직이면 시야, 흐림, 밝기, 비네팅, 노이즈가 바로 바뀝니다.</p>
+      </div>
+
+      <div class="card ray">
+        <div class="view__head">
+          <h2>광선 경로 <span class="muted small">개략도 · 물체 쪽과 센서 쪽 가로 축척이 달라요</span></h2>
+        </div>
+        <canvas id="cv-ray"></canvas>
+        <div class="legend">
+          <span><i style="background:#ffd166"></i>축 위 점에서 나온 광선</span>
+          <span><i style="background:#5ad1ff"></i>시야 끝에서 나온 광선</span>
+          <span><i style="background:rgba(120,220,140,.5)"></i>피사계심도 범위</span>
+          <span><i style="background:#ff8a3d"></i>익스텐션 튜브</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel results">
+      <div id="warnings"></div>
+      <div id="metrics"></div>
+      <details class="formulas">
+        <summary>어떻게 계산하나요?</summary>
+        <ul>
+          <li><b>상거리</b> v = u·f / (u − f) &nbsp;(얇은 렌즈, u = 작동거리)</li>
+          <li><b>배율</b> m = v / u, <b>시야</b> = 센서 크기 / m</li>
+          <li><b>해상도</b> = 픽셀 크기 / m (µm/px), 나이퀴스트 한계는 2픽셀</li>
+          <li><b>작업 F값</b> N<sub>w</sub> = N·v / f = N(1 + m)</li>
+          <li><b>에어리 원반 지름</b> = 2.44·λ·N<sub>w</sub> (센서 위)</li>
+          <li><b>피사계심도</b> 근점 = u·f² / (f² + N·c·(u − f)), 원점 = u·f² / (f² − N·c·(u − f)), c = 허용 착란원</li>
+          <li><b>디포커스 흐림</b> = D·|v − v<sub>물체</sub>| / v<sub>물체</sub>, D = f / N</li>
+          <li><b>렌즈 초점 이동량</b> = f² / (MOD − f), 모자라면 익스텐션 튜브로 상거리를 늘림</li>
+          <li><b>비네팅</b> = cos⁴θ (자연 감광) × 이미지 서클 경계 (이미지 서클은 v / f 배로 커짐)</li>
+          <li><b>밝기</b> ∝ 조명 × 노출 × 픽셀 면적 / N<sub>w</sub>² × 게인, 샷 노이즈 √전자수 (풀웰 10,000e⁻ 가정)</li>
+          <li><b>모션 블러</b> = 이동 속도 × 노출 시간 / 해상도</li>
+        </ul>
+        <p class="muted small">실제 렌즈는 수차, 동공 배율, 주점 위치 때문에 수치가 조금 달라요. 공부와 1차 설계용 추정치로 쓰세요.</p>
+      </details>
+    </aside>
+  </main>
+
+  <main id="tab-design" class="placeholder" hidden>
+    <div class="card">
+      <h2>역설계 도우미 (준비 중)</h2>
+      <p>"50mm 시야에서 10µm 스크래치를 잡고 싶다"처럼 목표를 넣으면, 필요한 카메라 해상도·렌즈·작동거리·조명을 추천하고 이유를 설명하는 기능이 다음 단계로 들어올 예정이에요.</p>
+    </div>
+  </main>
+  <main id="tab-light" class="placeholder" hidden>
+    <div class="card">
+      <h2>조명 실험실 (준비 중)</h2>
+      <p>동축·링·돔·바·백라이트 조명을 바꿔 가며 광택면·투명체·각인 같은 대상이 어떻게 보이는지 비교하는 기능이 다음 단계로 들어올 예정이에요.</p>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="optics-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
