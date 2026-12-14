@@ -19,6 +19,8 @@
 //    sections   : 자유 섹션 [{ title, text | list | image, caption }]
 //    links      : 버튼 [{ label, url }] (다운로드·저장소 등)
 //    featured   : true 면 메인 상단 큰 카드
+//    private    : true 면 '비공개' 표시, 상세 페이지에 링크·자세한 내용 대신 안내 문구
+//    hidden     : true 면 사이트에 아예 안 나옴 (단, 저장소가 공개라 파일 안 글은 보임)
 // ─────────────────────────────────────────────
 window.PROJECTS = [
   {
@@ -73,6 +75,29 @@ window.PROJECTS = [
       // { label: "GitHub 저장소", url: "https://github.com/HongSeokju92/RemoteDesk" },
       // { label: "설치 파일 받기", url: "https://github.com/HongSeokju92/RemoteDesk/releases/latest" },
     ],
+  },
+
+  {
+    id: "pulja",
+    name: "풀자",
+    tagline: "다툰 두 사람이 각자 따로 쓰면, AI가 각자에게 화해 방법을 제안하는 앱",
+    category: "app",
+    status: "개발 중",
+    private: true,
+    date: "2026-10",
+    icon: "projects/pulja/icon.svg",
+    accent: "#c8693f",
+    tech: ["Flutter", "Firebase", "Python", "Claude API"],
+    summary:
+      "연인이나 친구와 다툰 뒤 두 사람이 각자 따로 상황을 적으면, AI가 사람마다 다른 추가 질문을 하고 " +
+      "각자에게 맞는 화해 방법을 제안합니다. 친구 두 명과 함께 만들고 있는 앱입니다.",
+    highlights: [
+      { title: "상대 글은 비공개", text: "내가 쓴 이야기는 상대에게 보이지 않고, 진행 상황만 표시됩니다." },
+      { title: "판결하지 않기", text: "누가 옳은지 가리지 않고, 각자에게 다가갈 방법을 제안합니다." },
+      { title: "안전이 먼저", text: "위험 신호가 보이면 화해 대신 안전 안내를 먼저 보여 줍니다." },
+    ],
+    sections: [],
+    links: [],
   },
 
   // ── 새 프로젝트 예시 (주석을 풀고 채우면 바로 나타납니다) ──
