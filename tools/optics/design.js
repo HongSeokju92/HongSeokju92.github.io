@@ -107,7 +107,7 @@
 
     $("#design-out").innerHTML = `
       <div class="card">
-        <div class="view__head"><h2>필요한 성능</h2></div>
+        <div class="view__head"><h2>필요한 성능</h2><button class="btn-s" id="copy-design">결과 텍스트 복사</button></div>
         <div class="need">
           <div class="metric metric--hero"><div class="metric__row"><span class="metric__name">목표 해상도</span><span class="metric__val">≤ ${d.needRes.toFixed(2)} µm/px</span></div></div>
           <div class="metric metric--hero"><div class="metric__row"><span class="metric__name">최소 픽셀 수</span><span class="metric__val">${d.needPxW.toLocaleString()} × ${d.needPxH.toLocaleString()}</span></div><div class="metric__note">약 ${((d.needPxW * d.needPxH) / 1e6).toFixed(1)}MP 이상</div></div>
@@ -123,6 +123,17 @@
       </div>
       <p class="hint">렌즈 최단 촬영거리는 일반 FA 렌즈 기준(최소 100mm 또는 초점거리의 4배)으로 가정했어요. 실제 렌즈 사양서의 MOD로 시뮬레이터에서 다시 확인하세요.</p>`;
     $("#design-out").querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => openInSim(lastAll[+b.dataset.open])));
+    $("#copy-design").addEventListener("click", async () => {
+      const SURF = { glossy: "광택 평면", matte: "무광", transparent: "투명체", curved: "곡면 광택" };
+      const DEF = { scratch: "스크래치", dent: "찍힘", foreign: "이물", print: "인쇄", engrave: "각인", dimension: "치수" };
+      const lines = [
+        `[광학 역설계] 시야 ${G.fovW}×${G.fovH}mm, 최소 결함 ${G.defectUm}µm (${G.pxPerDefect}px), ${SURF[G.surface]} ${DEF[G.defect]}, WD ${G.wdMin}~${G.wdMax}mm, 심도 ${G.dofMm}mm, 속도 ${G.speed}mm/s`,
+        `필요 해상도 ≤ ${d.needRes.toFixed(2)} µm/px, 최소 ${d.needPxW}×${d.needPxH}px`,
+        ...lastAll.map((p, i) => `${p.tele ? "텔레센트릭" : i === 0 ? "추천 1" : "대안 " + i}: ${p.sensor.name}, ${p.tele ? p.mag + "× 텔레센트릭" : p.f + "mm"} ${p.fmt.name}, F${p.N}, WD ${p.wd.toFixed(0)}mm${p.ext ? ", 익스텐션 " + p.ext + "mm" : ""}, 시야 ${p.result.fovW.toFixed(1)}×${p.result.fovH.toFixed(1)}mm, ${p.result.resUm.toFixed(2)}µm/px, 심도 ${p.result.dof.toFixed(2)}mm, 노출 ${p.exposureUs}µs`),
+        `조명: ${d.lighting.map((l) => l.name).join(" > ")}`,
+      ];
+      try { await navigator.clipboard.writeText(lines.join("\n")); A.toast("결과를 복사했어요"); } catch (e) { A.toast("복사할 수 없어요 (브라우저 권한)"); }
+    });
     const tl = $("#to-light");
     if (tl) tl.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("optics:light-preset", { detail: { surface: G.surface, defect: G.defect, light: d.lighting[0].id } }));
