@@ -66,3 +66,10 @@ test("무광면: 동축과 돔 모두 확산 반사로 비슷하게 밝음", () 
   const d = L.render(s, { type: "dome", fieldDeg: 0 })[465];
   assert.ok(c > 0 && d > 0);
 });
+
+test("동축+돔(CDI): 평평한 거울면도 가운데가 어둡지 않음", () => {
+  const { s } = plate(61, 61, GLOSSY);
+  const img = L.render(s, { type: "cdi", fieldDeg: 12 });
+  const center = img[30 * 61 + 30], edge = img[30 * 61 + 2];
+  assert.ok(center > edge * 0.7, `${center} vs ${edge}`);
+});

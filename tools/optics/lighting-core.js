@@ -16,6 +16,7 @@
     coaxial: { name: "동축 조명", short: "동축" },
     ring: { name: "링 조명", short: "링", angle: true },
     dome: { name: "돔 조명", short: "돔" },
+    cdi: { name: "동축 + 돔 (CDI)", short: "동축+돔" },
     bar: { name: "바 조명 (한쪽)", short: "바", angle: true },
     backlight: { name: "백라이트", short: "백라이트" },
   };
@@ -66,6 +67,17 @@
         out.push({ dir: unit(z, i * golden), w: (2 * Math.PI) / N });
       }
       return { samples: out, spread: Math.sqrt((2 * Math.PI) / N) * 0.6 };
+    }
+    if (type === "cdi") {
+      // 돔 + 구멍 자리를 동축으로 채움 → 모든 방향에서 고른 빛 (평평한 거울면도 균일)
+      const d = lightSamples("dome");
+      const hole = 9 * DEG, n = 4;
+      for (let i = 0; i < n; i++) {
+        const z = ((i + 0.5) / n) * hole;
+        const k = Math.max(3, Math.round((2 * Math.PI * z) / (hole / n)));
+        for (let j = 0; j < k; j++) d.samples.push({ dir: unit(z, (j / k) * 2 * Math.PI + i), w: (2 * Math.PI * Math.sin(z) * (hole / n)) / k });
+      }
+      return d;
     }
     return { samples: out, spread: 0 };
   }

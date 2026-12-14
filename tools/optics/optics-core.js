@@ -78,27 +78,9 @@
     return natural * mech;
   }
 
-  /**
-   * 전체 계산
-   * p = { pitch, w, h, f, N, wd, ext, mod, dz, lambda, cocPx, ic,
-   *       light, exposureUs, gainDb, speed }
-   */
-  function compute(p) {
-    const r = { warnings: [] };
-    const pitchMm = p.pitch / 1000;
-    const lambdaMm = p.lambda / 1e6;
-    const sensorW = p.w * pitchMm;
-    const sensorH = p.h * pitchMm;
-    const sensorDiag = Math.hypot(sensorW, sensorH);
-    Object.assign(r, { sensorW, sensorH, sensorDiag });
 
-    if (!(p.wd > p.f * 1.0001)) {
-      r.valid = false;
-      r.warnings.push({ level: "error", text: "작동거리가 초점거리보다 짧으면 실상이 맺히지 않아요." });
-      return r;
-    }
-    r.valid = true;
-
+  // 일반 렌즈 (얇은 렌즈) 기하
+  function geomThin(p, r, pitchMm, lambdaMm, sensorW, sensorH, sensorDiag) {
     // ── 초점 ──
     const mod = Math.max(p.mod, p.f * 1.05);
     const travel = focusTravel(p.f, mod);
@@ -152,6 +134,60 @@
     const defocusPx = defocusUm / p.pitch;
     const inDof = uObj >= dof.near && uObj <= dof.far;
 
+    Object.assign(r, { uObj, defocusUm, inDof, icEff: p.ic * (v / p.f), vIllum: v, tele: false });
+  }
+
+  // 물체측 텔레센트릭 렌즈: 배율 고정, N = 작업 F값, 초점은 사양 WD
+  function geomTele(p, r, pitchMm, lambdaMm, sensorW, sensorH, sensorDiag) {
+    const m = p.mag;
+    const N = p.N;
+    const fovW = sensorW / m, fovH = sensorH / m;
+    const resUm = p.pitch / m;
+    const c = p.cocPx * pitchMm;
+    const half = (c * N) / (m * m); // 착란원 c가 되는 물체 이동량
+    const airyImgUm = 2.44 * lambdaMm * N * 1000;
+    const nDiffLimit = (2 * p.pitch) / (2.44 * (p.lambda / 1000));
+    const dz = p.dz || 0;
+    const defocusUm = ((Math.abs(dz) * m * m) / N) * 1000;
+    Object.assign(r, {
+      tele: true, travel: 0, vMin: 0, vMax: 0, vNeed: 0, v: 0, uFocus: p.wd, wdNear: p.wd, wdFar: p.wd, focusState: "ok",
+      extNeeded: 0, extMax: 0, m, fovW, fovH, fovDiag: sensorDiag / m, resUm,
+      D: Math.hypot(fovW, fovH) * 1.1, Neff: N, airyImgUm, airyObjUm: airyImgUm / m, airyPx: airyImgUm / p.pitch,
+      rayleighObjUm: airyImgUm / m / 2, nDiffLimit,
+      coc: c, dofNear: p.wd - half, dofFar: p.wd + half, dof: 2 * half,
+      uObj: p.wd + dz, defocusUm, inDof: Math.abs(dz) <= half, icEff: p.ic, vIllum: 1e6,
+      frontDia: Math.hypot(fovW, fovH),
+    });
+  }
+
+  /**
+   * 전체 계산
+   * p = { pitch, w, h, f, N, wd, ext, mod, dz, lambda, cocPx, ic,
+   *       light, exposureUs, gainDb, speed }
+   */
+  function compute(p) {
+    const r = { warnings: [] };
+    const pitchMm = p.pitch / 1000;
+    const lambdaMm = p.lambda / 1e6;
+    const sensorW = p.w * pitchMm;
+    const sensorH = p.h * pitchMm;
+    const sensorDiag = Math.hypot(sensorW, sensorH);
+    Object.assign(r, { sensorW, sensorH, sensorDiag });
+
+    if (p.tele) {
+      geomTele(p, r, pitchMm, lambdaMm, sensorW, sensorH, sensorDiag);
+    } else {
+      if (!(p.wd > p.f * 1.0001)) {
+        r.valid = false;
+        r.warnings.push({ level: "error", text: "작동거리가 초점거리보다 짧으면 실상이 맺히지 않아요." });
+        return r;
+      }
+      geomThin(p, r, pitchMm, lambdaMm, sensorW, sensorH, sensorDiag);
+    }
+    r.valid = true;
+    const { m, resUm, Neff, defocusUm, inDof, airyPx, nDiffLimit } = r;
+    const defocusPx = defocusUm / p.pitch;
+
     // ── 모션 블러 ──
     const tS = p.exposureUs / 1e6;
     const motionMm = (p.speed || 0) * tS;
@@ -161,7 +197,9 @@
     const sDef = defocusUm / 4; // 균일 원반 → σ≈d/4
     const sAiry = 0.42 * lambdaMm * Neff * 1000; // 에어리 중심부 가우시안 근사
     const sigmaUm = Math.hypot(sDef, sAiry);
-    Object.assign(r, { uObj, defocusUm, defocusPx, inDof, motionMm, motionPx,
+    // 높이(거리)가 1mm 바뀔 때 상 크기 변화율: 일반 렌즈는 원근 때문에 ≈ 1/WD, 텔레센트릭은 0
+    r.scalePerMm = r.tele ? 0 : 1 / r.uObj;
+    Object.assign(r, { defocusPx, motionMm, motionPx,
       sigmaUm, sigmaPx: sigmaUm / p.pitch, sigmaDefUm: sDef, sigmaAiryUm: sAiry });
 
     // 실제로 구분 가능한 최소 크기 (물체 기준 µm): 픽셀 나이퀴스트 vs 흐림
@@ -174,10 +212,10 @@
     Object.assign(r, { nyquistUm, blurLimitUm, effResUm, limitedBy, minDefectUm: Math.max(3 * resUm, effResUm) });
 
     // ── 비네팅 ──
-    const icEff = p.ic * (v / p.f); // 익스텐션을 쓰면 상의 원뿔이 커짐
-    const cornerIllum = relativeIllumination(sensorDiag / 2, v, icEff);
-    const edgeIllum = relativeIllumination(sensorW / 2, v, icEff);
-    Object.assign(r, { icEff, cornerIllum, edgeIllum, coversSensor: icEff >= sensorDiag });
+    const icEff = r.icEff;
+    const cornerIllum = relativeIllumination(sensorDiag / 2, r.vIllum, icEff);
+    const edgeIllum = relativeIllumination(sensorW / 2, r.vIllum, icEff);
+    Object.assign(r, { cornerIllum, edgeIllum, coversSensor: icEff >= sensorDiag * 0.98 });
     if (icEff < sensorDiag * 0.98)
       r.warnings.push({ level: "warn", text: `렌즈 이미지 서클(${icEff.toFixed(1)}mm)이 센서 대각선(${sensorDiag.toFixed(1)}mm)보다 작아서 모서리가 어두워져요.` });
 
@@ -218,7 +256,7 @@
       scratch: [["coaxial", "평평한 광택면은 동축 조명을 정반사로 받아 밝게 보이고, 스크래치는 빛을 옆으로 흩어서 어둡게 드러나요 (명시야)."], ["lowangle", "스크래치가 아주 얕으면 낮은 각도 조명(암시야)에서 배경은 어둡고 스크래치 가장자리만 밝게 빛나요."]],
       dent: [["lowangle", "찍힘·눌림은 낮은 각도 조명에서 경사면이 그림자와 반짝임을 만들어 잘 보여요."], ["coaxial", "평면도가 좋은 면이면 동축 조명에서 기울어진 부분이 어둡게 보여요."]],
       foreign: [["coaxial", "광택면 위 이물은 정반사가 깨져서 동축 조명에서 어둡게 보여요."], ["dome", "표면 반사 얼룩을 없애고 이물 색 차이만 보려면 돔 조명."]],
-      print: [["dome", "광택면 인쇄는 반사 때문에 글자가 날아가기 쉬워서, 모든 방향에서 고르게 비추는 돔 조명이 안정적이에요."], ["coaxial", "평평하면 동축 조명도 반사 없이 고르게 비춰요."]],
+      print: [["cdi", "평평한 광택면 인쇄는 돔만 쓰면 가운데에 카메라 구멍이 비쳐요. 구멍 자리를 동축광으로 채운 동축+돔(CDI)이 가장 균일해요."], ["coaxial", "평평하면 동축 조명도 반사 없이 고르게 비춰요."]],
       engrave: [["lowangle", "각인은 높낮이 차이라 낮은 각도 조명에서 테두리가 선명해져요."], ["coaxial", "레이저 각인처럼 표면 결이 바뀐 경우 동축 조명에서 어둡게 보여요."]],
       dimension: [["backlight", "외곽 치수는 백라이트로 실루엣을 만들면 표면 반사와 상관없이 경계가 가장 안정적이에요."], ["coaxial", "윗면 패턴 치수라면 동축 조명."]],
     },
@@ -247,7 +285,7 @@
       dimension: [["backlight", "곡면 물체 외곽은 백라이트 실루엣."], ["dome", "윗면 특징은 돔."]],
     },
   };
-  const LIGHT_NAMES = { coaxial: "동축 조명", ring: "링 조명", dome: "돔 조명", bar: "바 조명", backlight: "백라이트", lowangle: "저각도 링 조명 (암시야)" };
+  const LIGHT_NAMES = { cdi: "동축 + 돔 조명 (CDI)", coaxial: "동축 조명", ring: "링 조명", dome: "돔 조명", bar: "바 조명", backlight: "백라이트", lowangle: "저각도 링 조명 (암시야)" };
 
   /**
    * goal = { fovW, fovH, defectUm, pxPerDefect, wdMin, wdMax, dofMm, speed,
@@ -309,7 +347,57 @@
     if (picks[0] && picks[0].N > picks[0].nDiff * 0.9) wl = "회절 한계 근처라서 청색(470nm) 조명을 쓰면 에어리 원반이 15% 작아져요.";
     else if (g.defect === "print") wl = "인쇄 색과 반대 색 조명을 쓰면 글자가 더 진하게 보여요 (빨간 글자 → 녹색·청색 조명).";
     else if (g.surface === "transparent") wl = "투명체는 적외선보다 가시광·청색에서 굴절 대비가 더 잘 나와요.";
-    return { needRes, needPxW, needPxH, steps, picks, lighting, wavelengthTip: wl, candidatesCount: candidates.length };
+    const wantTele = g.defect === "dimension" || picks.some((x) => x.dofConflict) || (g.dofMm > 0 && picks.length && picks[0].result.dof < g.dofMm);
+    const telePick = wantTele ? designTele(g, needRes, lambda, cocPx) : null;
+    return { needRes, needPxW, needPxH, steps, picks, telePick, lighting, wavelengthTip: wl, candidatesCount: candidates.length };
+  }
+
+
+  // 텔레센트릭 대안 (치수 측정, 깊은 피사계심도가 필요할 때)
+  const TELE_MAGS = [0.05, 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+  const TELE_N = [5.6, 8, 11, 16, 22];
+  function designTele(g, needRes, lambda, cocPx) {
+    let best = null;
+    for (const s of SENSORS) {
+      const sW = (s.w * s.pitch) / 1000, sH = (s.h * s.pitch) / 1000;
+      const mFit = Math.min(sW / g.fovW, sH / g.fovH);
+      const mag = [...TELE_MAGS].reverse().find((x) => x <= mFit * 1.0001);
+      if (!mag) continue;
+      const res = s.pitch / mag;
+      if (res > needRes * 1.0001) continue;
+      const c = (cocPx * s.pitch) / 1000;
+      const nDof = g.dofMm > 0 ? (g.dofMm * mag * mag) / (2 * c) : 0;
+      const N = TELE_N.find((x) => x >= nDof - 1e-9) || TELE_N[TELE_N.length - 1];
+      const nDiff = (2 * s.pitch) / (2.44 * (lambda / 1000));
+      const front = Math.hypot(sW / mag, sH / mag);
+      const margin = needRes / res;
+      const score = (s.w * s.h) / 1e6 * 0.05 + (margin < 1.25 ? (1.25 - margin) * 4 : 0) + (margin > 2.5 ? (margin - 2.5) * 0.3 : 0)
+        + (N > nDiff * 1.3 ? 2 : 0) + front / 100;
+      if (!best || score < best.score) best = { s, mag, res, N, nDof, nDiff, front, margin, score, dofConflict: nDof > nDiff * 1.3 };
+    }
+    if (!best) return null;
+    const wd = best.mag >= 1 ? 65 : best.mag >= 0.3 ? 110 : 180;
+    const diag = Math.hypot(best.s.w * best.s.pitch, best.s.h * best.s.pitch) / 1000;
+    const fmt = LENS_FORMATS.find((x) => x.ic >= diag * 0.98) || LENS_FORMATS[LENS_FORMATS.length - 1];
+    const p = { pitch: best.s.pitch, w: best.s.w, h: best.s.h, f: 50, N: best.N, wd, ext: 0, mod: 100, dz: 0, lambda, cocPx,
+      ic: fmt.ic, light: 1, exposureUs: 1000, gainDb: 0, speed: g.speed || 0, tele: true, mag: best.mag };
+    let exposureUs = 1000;
+    if (g.speed > 0) exposureUs = Math.max(5, Math.floor(((best.res / 1000) / g.speed) * 1e6));
+    p.exposureUs = Math.min(exposureUs, 5000);
+    const r0 = compute(p);
+    p.light = 0.5 / r0.rawSignal;
+    const r = compute(p);
+    const reasons = [
+      `${best.s.name} + 배율 ${best.mag}× 텔레센트릭: 시야 ${r.fovW.toFixed(1)}×${r.fovH.toFixed(1)}mm, ${r.resUm.toFixed(2)} µm/px.`,
+      "주광선이 평행해서 물체 높이가 바뀌어도 크기가 그대로예요. 치수 측정 오차(원근 오차)가 없고, 두께가 있는 물체의 옆면이 보이지 않아요.",
+      `렌즈 앞 지름이 시야 대각선(${best.front.toFixed(0)}mm)보다 커야 해요${best.front > 100 ? " — 이 정도 크기면 렌즈가 크고 비싸요" : ""}. 작동거리는 렌즈 사양으로 고정 (보통 ${wd}mm 안팎).`,
+      g.dofMm > 0
+        ? (best.dofConflict ? `피사계심도 ${g.dofMm}mm 에는 작업 F${best.nDof.toFixed(1)} 이 필요한데 회절 한계(F${best.nDiff.toFixed(1)})를 넘어요.` : `피사계심도 ${g.dofMm}mm → 작업 F${best.N} (실제 심도 ${r.dof.toFixed(2)}mm).`)
+        : `작업 F${best.N} 기준 피사계심도 ${r.dof.toFixed(2)}mm.`,
+      "치수 측정이면 텔레센트릭 백라이트(평행광)와 같이 쓰면 경계가 가장 선명해요.",
+    ];
+    return { tele: true, sensor: best.s, fmt, mag: best.mag, wd, N: best.N, res: best.res, margin: best.margin, nDiff: best.nDiff, nDof: best.nDof,
+      dofConflict: best.dofConflict, inRange: true, exposureUs: p.exposureUs, light: p.light, result: r, params: p, reasons, f: null, ext: 0, mod: 100 };
   }
 
   function finishPick(c, g, lambda, cocPx) {

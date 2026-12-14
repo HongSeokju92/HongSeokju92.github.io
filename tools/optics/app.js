@@ -8,6 +8,7 @@
 
   const DEFAULTS = {
     sensor: "imx264", pitch: 3.45, w: 2448, h: 2048,
+    lensType: "fa", mag: 0.5,
     f: 25, N: 4, lens: "2/3", mod: 100,
     wd: 200, ext: 0, dz: 0,
     wl: "white", cocPx: 2,
@@ -21,6 +22,9 @@
     f: { label: "초점거리", unit: "mm", min: 4, max: 200, map: "log", digits: 1,
       chips: [8, 12, 16, 25, 35, 50, 75, 100],
       tip: "렌즈의 초점거리. 길수록 같은 거리에서 더 좁게(크게) 보이고, 작동거리를 늘려야 같은 시야가 나와요." },
+    mag: { label: "광학 배율", unit: "×", min: 0.03, max: 4, map: "log", digits: 3,
+      chips: [0.1, 0.25, 0.5, 1, 2],
+      tip: "텔레센트릭 렌즈는 배율이 렌즈마다 정해져 있어요 (예: 0.5×). 시야 = 센서 크기 ÷ 배율." },
     N: { label: "조리개 F값", unit: "", map: "list", list: F_STOPS, digits: 1,
       tip: "조리개를 조일수록(F값↑) 피사계심도는 깊어지지만 어두워지고, 회절 때문에 흐려져요. 한 스톱마다 밝기가 절반." },
     mod: { label: "렌즈 최단 촬영거리 (MOD)", unit: "mm", min: 30, max: 3000, map: "log", digits: 0,
@@ -150,7 +154,10 @@
     }));
 
     g = group("렌즈");
+    select(g, "lensType", "렌즈 종류", [{ id: "fa", name: "일반 FA 렌즈 (고정 초점거리)" }, { id: "tele", name: "물체측 텔레센트릭 렌즈" }],
+      "텔레센트릭 렌즈는 주광선이 광축과 평행해서 물체 높이가 바뀌어도 크기(배율)가 변하지 않아요. 치수 측정에 쓰지만, 렌즈 앞 지름이 시야보다 커야 하고 작동거리가 고정이에요.");
     slider(g, "f");
+    slider(g, "mag");
     slider(g, "N");
     select(g, "lens", "렌즈 포맷 (이미지 서클)", O.LENS_FORMATS, "렌즈가 선명하게 비출 수 있는 원의 크기. 센서 대각선보다 작으면 모서리가 어두워지고 잘려요.");
     slider(g, "mod");
@@ -176,6 +183,7 @@
       const s = O.SENSORS.find((x) => x.id === v);
       if (s) Object.assign(S, { w: s.w, h: s.h, pitch: s.pitch });
     }
+ if (key === "lensType" && v === "tele" && S.lensType !== "tele") { S.wd = 110; if (S.N < 5.6) S.N = 8; S.dz = 0; }
     S[key] = v;
     if (key === "f" && S.mod < S.f * 1.5) S.mod = Math.round(S.f * 4);
     update(from === "range" ? key : null);
@@ -205,11 +213,13 @@
   }
 
   // ── 계산 ──
-  function params() {
+  function params() { return paramsOf(S); }
+  function paramsOf(S) {
     const lens = O.LENS_FORMATS.find((x) => x.id === S.lens) || O.LENS_FORMATS[1];
     const wl = O.WAVELENGTHS.find((x) => x.id === S.wl) || O.WAVELENGTHS[1];
     return {
-      pitch: S.pitch, w: S.w, h: S.h, f: S.f, N: S.N, wd: Math.max(S.wd, S.f * 1.02), ext: S.ext,
+      pitch: S.pitch, w: S.w, h: S.h, f: S.f, N: S.N, wd: S.lensType === "tele" ? S.wd : Math.max(S.wd, S.f * 1.02), ext: S.ext,
+      tele: S.lensType === "tele", mag: S.mag,
       mod: S.mod, dz: S.dz, lambda: wl.nm, cocPx: S.cocPx, ic: lens.ic,
       light: S.light / 100, exposureUs: S.exposureUs, gainDb: S.gainDb, speed: S.speed,
     };
@@ -233,7 +243,7 @@
   let dirty = true;
   function update(skipRangeKey) {
     // 작동거리 최소값은 초점거리보다 커야 함
-    if (S.wd <= S.f * 1.02) S.wd = niceRound(S.f * 1.05, 1);
+    if (S.lensType !== "tele" && S.wd <= S.f * 1.02) S.wd = niceRound(S.f * 1.05, 1);
     R = O.compute(params());
     syncControls(skipRangeKey);
     renderMetrics();
@@ -250,6 +260,11 @@
       if (c.chips) i.box.querySelectorAll(".chip").forEach((b) => b.classList.toggle("is-on", +b.textContent === S[key]));
     }
     inputs.sensor.sel.value = S.sensor;
+    inputs.lensType.sel.value = S.lensType;
+    const tele = S.lensType === "tele";
+    ["f", "mod", "ext"].forEach((k) => (inputs[k].box.style.display = tele ? "none" : ""));
+    inputs.mag.box.style.display = tele ? "" : "none";
+    inputs.N.box.querySelector(".ctl__label").firstChild.textContent = tele ? "작업 F값 " : "조리개 F값 ";
     inputs.lens.sel.value = S.lens;
     inputs.wl.sel.value = S.wl;
     inputs.custom.style.display = S.sensor === "custom" ? "" : "none";
@@ -259,12 +274,20 @@
     if (!R || !R.valid) return;
     inputs.sensor.sub.textContent = `${S.w}×${S.h}px · ${S.pitch}µm · 센서 ${fx(R.sensorW)}×${fx(R.sensorH)}mm (대각 ${fx(R.sensorDiag, 1)}mm)`;
     inputs.lens.sub.textContent = `이미지 서클 ${fx(R.icEff, 1)}mm (현재 상거리 기준) · 센서 대각 ${fx(R.sensorDiag, 1)}mm`;
-    inputs.mod.sub.textContent = `렌즈 자체 초점 이동량 ${fx(R.travel)}mm`;
-    inputs.wd.sub.textContent = `이 구성으로 초점 가능한 범위: ${fmtLen(R.wdNear)} ~ ${fmtLen(R.wdFar)}`;
-    inputs.ext.sub.textContent = R.focusState === "too_close" ? `이 작동거리에는 ${fx(R.extNeeded + S.ext - S.ext, 1)}mm 이상 필요해요`
-      : `상거리 ${fx(R.v)}mm (렌즈 ${fx(S.f, 1)} + 익스텐션 ${fx(S.ext, 1)} + 초점 이동 ${fx(R.v - S.f - S.ext)})`;
-    inputs.dz.sub.textContent = `피사계심도 ${fmtLen(R.dofNear - R.uFocus)} ~ +${fmtLen(R.dofFar - R.uFocus)}`;
-    inputs.N.sub.textContent = `작업 F값 ${fx(R.Neff, 1)} · 회절 한계 F${fx(R.nDiffLimit, 1)}`;
+    if (R.tele) {
+      inputs.lensType.sub.textContent = `렌즈 앞 지름이 시야 대각선 ${fx(R.frontDia, 1)}mm 보다 커야 해요`;
+      inputs.wd.sub.textContent = "텔레센트릭 렌즈는 사양에 적힌 작동거리에서만 초점이 맞아요";
+      inputs.N.sub.textContent = `사양서의 작업 F값(Effective F) · 회절 한계 F${fx(R.nDiffLimit, 1)}`;
+      inputs.mag.sub.textContent = `시야 ${fmtLen(R.fovW)} × ${fmtLen(R.fovH)}`;
+    } else {
+      inputs.lensType.sub.textContent = "";
+      inputs.mod.sub.textContent = `렌즈 자체 초점 이동량 ${fx(R.travel)}mm`;
+      inputs.wd.sub.textContent = `이 구성으로 초점 가능한 범위: ${fmtLen(R.wdNear)} ~ ${fmtLen(R.wdFar)}`;
+      inputs.ext.sub.textContent = R.focusState === "too_close" ? `이 작동거리에는 ${fx(R.extNeeded, 1)}mm 이상 필요해요`
+        : `상거리 ${fx(R.v)}mm (렌즈 ${fx(S.f, 1)} + 익스텐션 ${fx(S.ext, 1)} + 초점 이동 ${fx(R.v - S.f - S.ext)})`;
+      inputs.N.sub.textContent = `작업 F값 ${fx(R.Neff, 1)} · 회절 한계 F${fx(R.nDiffLimit, 1)}`;
+    }
+    inputs.dz.sub.textContent = `피사계심도 ${fmtLen(R.dofNear - R.uFocus)} ~ +${fmtLen(R.dofFar - R.uFocus)}${R.tele ? " · 배율은 그대로" : ""}`;
     inputs.exposureUs.sub.textContent = S.speed > 0 ? `노출 중 이동 ${fmtLen(R.motionMm)} = ${fx(R.motionPx, 1)}px` : "";
   }
 
@@ -290,9 +313,10 @@
         ${metric("실제로 구분되는 최소 크기", fmtUm(R.effResUm), `지금은 <b>${LIMIT_NAME[R.limitedBy]}</b> 때문에 한계가 정해져요`)}
         ${metric("검출 가능한 결함 (3px 기준)", fmtUm(R.minDefectUm), "결함이 최소 3픽셀은 덮어야 안정적으로 검출")}
         ${metric("피사계심도", fmtLen(R.dof), `${fmtLen(R.dofNear)} ~ ${fmtLen(R.dofFar)} · 착란원 ${fx(R.coc * 1000, 1)}µm`)}
-        ${metric("작업 F값", fx(R.Neff, 2), `N(1+m) — 가까이 찍을수록 커져요 · 조리개 지름 ${fx(R.D)}mm`)}
+        ${metric("작업 F값", fx(R.Neff, 2), R.tele ? "텔레센트릭 사양값 (배율과 무관하게 고정)" : `N(1+m) — 가까이 찍을수록 커져요 · 조리개 지름 ${fx(R.D)}mm`)}
         ${metric("회절 (에어리 원반)", `${fx(R.airyImgUm, 1)} µm = ${fx(R.airyPx, 1)} px`, `물체 기준 ${fmtUm(R.airyObjUm)} · F${fx(R.nDiffLimit, 1)} 넘게 조이면 회절이 픽셀보다 커짐`, { meter: Math.min(1, R.airyPx / 4), color: R.airyPx > 2 ? "var(--warn)" : "var(--brand)" })}
         ${metric("물체 위치의 흐림", `${fx(R.defocusPx, 1)} px`, R.inDof ? "피사계심도 안 ✓" : "피사계심도 밖")}
+        ${metric("높이 1mm 변화 시 크기 오차", R.tele ? "0%" : `${fx(R.scalePerMm * 100, 3)}%`, R.tele ? "텔레센트릭: 높이가 바뀌어도 크기 그대로" : `시야 끝 기준 ${fx((R.scalePerMm * R.fovW / 2 * 1000) / R.resUm, 1)}px 어긋남 — 치수 측정이면 텔레센트릭 고려`)}
         ${S.speed > 0 ? metric("모션 블러", `${fx(R.motionPx, 1)} px`, `노출 중 ${fmtLen(R.motionMm)} 이동`, { meter: Math.min(1, R.motionPx / 5), color: R.motionPx > 1 ? "var(--warn)" : "var(--ok)" }) : ""}
       </div>
       <div class="metric-group"><div class="metric-group__title">밝기</div>
@@ -482,7 +506,7 @@
     const halfDiagMm = R.sensorDiag / 2;
     // 비네팅 계산 캐시 (반지름 테이블)
     const tbl = new Float32Array(256);
-    for (let i = 0; i < 256; i++) tbl[i] = O.relativeIllumination((i / 255) * halfDiagMm, R.v, R.icEff);
+    for (let i = 0; i < 256; i++) tbl[i] = O.relativeIllumination((i / 255) * halfDiagMm, R.vIllum, R.icEff);
     const colSq = new Float32Array(W), rowSq = new Float32Array(H);
     for (let x = 0; x < W; x++) { const rx = (x + 0.5 - W / 2) / W * R.sensorW; colSq[x] = rx * rx; }
     for (let y = 0; y < H; y++) { const ry = (y + 0.5 - H / 2) / H * R.sensorH; rowSq[y] = ry * ry; }
@@ -501,9 +525,10 @@
     const icx = target.x + target.w, icy = target.y;
     // 확대 영역이 센서 안에서 어디인지 (비네팅용)
     const offX = icx / R.fovW * R.sensorW, offY = icy / R.fovH * R.sensorH;
-    const inIllum = O.relativeIllumination(Math.hypot(offX, offY), R.v, R.icEff);
+    const inIllum = O.relativeIllumination(Math.hypot(offX, offY), R.vIllum, R.icEff);
     renderView(cvInset, IW, IH, sNative, icx, icy, 1, () => inIllum);
     $("#inset-label").textContent = `1:1 픽셀 · ${IW}×${IH}px · ${labelFor(target.w)} 막대`;
+    drawProfile(target, sNative, IW, IH);
 
     // 시야 · 축척
     $("#fov-label").textContent = `시야 ${fmtLen(R.fovW)} × ${fmtLen(R.fovH)}`;
@@ -515,9 +540,96 @@
     $("#scalebar span").textContent = fmtLen(nice);
   }
 
+  // 밝기 단면 그래프 + 막대 대비 (마이컬슨)
+  function drawProfile(target, sNative, IW, IH) {
+    const cv = $("#cv-profile");
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const Wc = cv.clientWidth, Hc = cv.clientHeight;
+    if (!Wc) return;
+    cv.width = Wc * dpr; cv.height = Hc * dpr;
+    const c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, Wc, Hc);
+    const row = cvInset.getContext("2d").getImageData(0, Math.floor(IH / 2), IW, 1).data;
+    const vals = []; for (let x = 0; x < IW; x++) vals.push(row[x * 4] / 255);
+    // 세로 막대 구간
+    const x0 = Math.max(0, Math.floor(IW / 2)), x1 = Math.min(IW - 1, Math.ceil(IW / 2 + 5 * target.w * sNative));
+    c.fillStyle = "rgba(90,209,255,.08)";
+    c.fillRect((x0 / IW) * Wc, 0, ((x1 - x0 + 1) / IW) * Wc, Hc);
+    c.strokeStyle = "#243041"; c.lineWidth = 1;
+    [0.25, 0.5, 0.75].forEach((v) => { c.beginPath(); c.moveTo(0, Hc - v * (Hc - 6) - 3); c.lineTo(Wc, Hc - v * (Hc - 6) - 3); c.stroke(); });
+    const top = Math.max(0.05, Math.max(...vals) * 1.08); // 어두운 이미지도 모양이 보이게 자동 축척
+    c.strokeStyle = "#ffd166"; c.lineWidth = 1.5; c.beginPath();
+    vals.forEach((v, x) => { const px = ((x + 0.5) / IW) * Wc, py = Hc - (v / top) * (Hc - 6) - 3; x ? c.lineTo(px, py) : c.moveTo(px, py); });
+    c.stroke();
+    let mn = 1, mx = 0;
+    for (let x = x0; x <= x1; x++) { mn = Math.min(mn, vals[x]); mx = Math.max(mx, vals[x]); }
+    const contrast = mx + mn > 0 ? (mx - mn) / (mx + mn) : 0;
+    const el = $("#profile-c");
+    el.textContent = `${labelFor(target.w)} 막대 대비 ${Math.round(contrast * 100)}%`;
+    el.style.color = contrast > 0.5 ? "var(--ok)" : contrast > 0.2 ? "var(--warn)" : "var(--err)";
+    lastContrast = contrast;
+    renderCompare();
+  }
+
   // ─────────────────────────────────────────────
   //  광선 경로 그림
   // ─────────────────────────────────────────────
+  // 텔레센트릭 광선 개략도
+  function drawTele(c, Wc, Hc) {
+    const midY = Hc / 2 + 6;
+    const xObj = 50, xFront = Math.round(Wc * 0.5), xStop = Math.round(Wc * 0.7), xS = Wc - 60;
+    const ymax = Math.max(R.fovH / 2 * 1.15, R.sensorH / 2);
+    const ky = (Hc * 0.36) / ymax;
+    const Y = (v) => midY - v * ky;
+    c.strokeStyle = "#2b3746"; c.setLineDash([4, 4]); c.lineWidth = 1;
+    c.beginPath(); c.moveTo(10, midY); c.lineTo(Wc - 10, midY); c.stroke(); c.setLineDash([]);
+    // 피사계심도 띠 (가로 축척: 작동거리 → xFront-xObj)
+    const kx = (xFront - xObj) / (S.wd * 1.15);
+    const X = (zmm) => xFront - zmm * kx; // zmm: 렌즈에서 물체까지
+    const xa = X(R.dofFar), xb = X(R.dofNear);
+    c.fillStyle = "rgba(120,220,140,.13)"; c.fillRect(Math.min(xa, xb), Y(ymax * 1.05), Math.max(2, Math.abs(xb - xa)), ymax * 2.1 * ky);
+    c.fillStyle = "rgba(120,220,140,.8)"; c.font = "11px system-ui, sans-serif"; c.textAlign = "center";
+    c.fillText(`피사계심도 ${fmtLen(R.dof)}`, Math.max(70, (xa + xb) / 2), Y(ymax * 1.05) - 6);
+    // 경통
+    const fr = (R.frontDia / 2) * ky * 1.05;
+    c.fillStyle = "#1a2330"; c.beginPath();
+    c.moveTo(xFront, midY - fr); c.lineTo(xStop, midY - fr * 0.35); c.lineTo(xS, midY - fr * 0.35); c.lineTo(xS, midY + fr * 0.35); c.lineTo(xStop, midY + fr * 0.35); c.lineTo(xFront, midY + fr); c.closePath(); c.fill();
+    // 앞 렌즈, 조리개, 센서
+    c.lineWidth = 1.5; c.strokeStyle = "#7dd3fc"; c.fillStyle = "rgba(125,211,252,.12)";
+    c.beginPath(); c.ellipse(xFront, midY, 9, fr, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    const stopR = Math.max(3, fr * 0.06 * (8 / R.Neff));
+    c.strokeStyle = "#cbd5e1"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(xStop, midY - fr * 0.35); c.lineTo(xStop, midY - stopR); c.moveTo(xStop, midY + stopR); c.lineTo(xStop, midY + fr * 0.35); c.stroke();
+    c.strokeStyle = "#e5e7eb"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(xS, Y(R.sensorH / 2)); c.lineTo(xS, Y(-R.sensorH / 2)); c.stroke();
+    // 물체 (작동거리) + 단차 물체
+    const xO = X(S.wd);
+    c.strokeStyle = "#94a3b8"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(xO, Y(R.fovH / 2)); c.lineTo(xO, Y(-R.fovH / 2)); c.stroke();
+    if (Math.abs(S.dz) > 1e-6) {
+      const xOa = X(S.wd + S.dz);
+      c.setLineDash([3, 3]); c.strokeStyle = "#f59e0b";
+      c.beginPath(); c.moveTo(xOa, Y(R.fovH / 2)); c.lineTo(xOa, Y(-R.fovH / 2)); c.stroke(); c.setLineDash([]);
+    }
+    // 주광선: 광축과 평행 → 조리개 중심 → 센서
+    const top = R.fovH / 2;
+    const line = (pts, color, w) => { c.strokeStyle = color; c.lineWidth = w || 1.3; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
+    line([[xO - 30, Y(top)], [xFront, Y(top)], [xStop, midY], [xS, Y(-R.sensorH / 2)]], "#5ad1ff", 1.6);
+    line([[xO - 30, Y(-top)], [xFront, Y(-top)], [xStop, midY], [xS, Y(R.sensorH / 2)]], "#5ad1ff", 1.6);
+    line([[xO, Y(top / 2)], [xFront, Y(top / 2)], [xStop, midY], [xS, Y(-R.sensorH / 4)]], "rgba(90,209,255,.5)", 1);
+    // 축 위 점의 좁은 광선 다발
+    const aF = Math.max(2 / ky, S.wd * (R.m / (2 * R.Neff)));
+    line([[xO, midY], [xFront, Y(aF)], [xStop, midY - stopR], [xS, midY]], "#ffd166", 1.2);
+    line([[xO, midY], [xFront, Y(-aF)], [xStop, midY + stopR], [xS, midY]], "#ffd166", 1.2);
+    c.fillStyle = "#cbd5e1"; c.font = "11.5px system-ui, sans-serif"; c.textAlign = "center";
+    c.textAlign = "left"; c.fillText("주광선이 광축과 평행 → 물체가 앞뒤로 움직여도 크기 그대로", 14, 16); c.textAlign = "center";
+    c.textAlign = "left"; c.fillText(`앞 렌즈 Ø${fx(R.frontDia, 0)}mm 이상`, xFront + 14, Math.max(34, midY - fr * 0.6)); c.textAlign = "center";
+    c.fillText(`조리개 (작업 F${R.Neff})`, xStop, midY + fr * 0.35 + 16);
+    c.fillText(`센서 ${fx(R.sensorH)}mm`, xS, Y(R.sensorH / 2) - 8);
+    c.fillText(`작동거리 ${fmtLen(S.wd)} · 배율 ${fx(R.m, 3)}×`, (xO + xFront) / 2, Hc - 10);
+  }
+
   function renderRay() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const Wc = cvRay.clientWidth, Hc = cvRay.clientHeight;
@@ -526,6 +638,7 @@
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, Wc, Hc);
     if (!R.valid) return;
+    if (R.tele) { drawTele(c, Wc, Hc); return; }
 
     const midY = Hc / 2 + 6;
     const xObj = 40, xLens = Math.round(Wc * 0.62), xSensorMax = Wc - 40;
@@ -641,6 +754,41 @@
     c.beginPath(); c.moveTo(xLens - 30, midY - 6); c.lineTo(xLens - 24, midY + 6); c.moveTo(xLens - 25, midY - 6); c.lineTo(xLens - 19, midY + 6); c.stroke();
   }
 
+  // ── 구성 A/B 비교 ──
+  const SLOTS = {};
+  let lastContrast = null;
+  try { Object.assign(SLOTS, JSON.parse(localStorage.getItem("opticslab.slots.v1") || "{}")); } catch (e) { /* 무시 */ }
+  const CMP_ROWS = [
+    ["렌즈", (s, r) => (s.lensType === "tele" ? `텔레 ${s.mag}×` : `${s.f}mm F${s.N}`)],
+    ["작동거리", (s, r) => fmtLen(s.wd)],
+    ["시야 가로", (s, r) => fmtLen(r.fovW), (r) => r.fovW, 0],
+    ["해상도 µm/px", (s, r) => fx(r.resUm, 2), (r) => r.resUm, -1],
+    ["최소 결함", (s, r) => fmtUm(r.minDefectUm), (r) => r.minDefectUm, -1],
+    ["피사계심도", (s, r) => fmtLen(r.dof), (r) => r.dof, 1],
+    ["작업 F값", (s, r) => fx(r.Neff, 1)],
+    ["신호 레벨", (s, r) => Math.round(r.signal * 100) + "%"],
+    ["모서리 밝기", (s, r) => Math.round(r.cornerIllum * 100) + "%", (r) => r.cornerIllum, 1],
+    ["막대 대비", (s, r, k) => (k != null ? Math.round(k * 100) + "%" : "-")],
+  ];
+  function renderCompare() {
+    const cols = [["지금", S, R, lastContrast]];
+    ["A", "B"].forEach((k) => { if (SLOTS[k]) cols.push([k, SLOTS[k].S, O.compute(paramsOf(SLOTS[k].S)), SLOTS[k].contrast]); });
+    if (cols.length === 1) return;
+    const el = $("#compare-table");
+    el.className = "";
+    el.innerHTML = `<table class="cmp"><tr><th></th>${cols.map(([n]) => `<th>${n === "지금" ? n : `<button data-load="${n}" title="이 구성으로 돌아가기">${n}</button>`}</th>`).join("")}</tr>${CMP_ROWS.map(([name, f, val, dir]) => {
+      let best = null;
+      if (val && dir) { const vs = cols.map(([, , r]) => (r.valid ? val(r) : NaN)); const b = dir > 0 ? Math.max(...vs) : Math.min(...vs); const allSame = vs.every((v) => Math.abs(v - vs[0]) < 1e-9); best = allSame ? null : vs.map((v) => v === b); }
+      return `<tr><td>${name}</td>${cols.map(([, s, r, k], i) => `<td class="${best && best[i] ? "better" : ""}">${r.valid ? f(s, r, k) : "-"}</td>`).join("")}</tr>`;
+    }).join("")}</table>`;
+    el.querySelectorAll("[data-load]").forEach((b) => b.addEventListener("click", () => { S = { ...DEFAULTS, ...SLOTS[b.dataset.load].S }; update(); toast(`${b.dataset.load} 구성으로 돌아갔어요`); }));
+  }
+  document.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", () => {
+    SLOTS[b.dataset.save] = { S: { ...S }, contrast: lastContrast };
+    try { localStorage.setItem("opticslab.slots.v1", JSON.stringify(SLOTS)); } catch (e) { /* 무시 */ }
+    renderCompare(); toast(`지금 구성을 ${b.dataset.save}에 저장했어요`);
+  }));
+
   // ── 렌더 루프 ──
   function frame() {
     if (dirty && !document.getElementById("tab-sim").hidden) {
@@ -654,7 +802,7 @@
   // ── 탭 · 버튼 ──
   function showTab(name) {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("is-active", x.dataset.tab === name));
-    ["sim", "design", "light"].forEach((id) => { document.getElementById("tab-" + id).hidden = id !== name; });
+    ["sim", "design", "light", "learn"].forEach((id) => { document.getElementById("tab-" + id).hidden = id !== name; });
     dirty = true;
     window.dispatchEvent(new CustomEvent("optics:tab", { detail: name }));
   }
@@ -672,5 +820,5 @@
   update();
   requestAnimationFrame(frame);
   window.__optics = { get R() { return R; }, get S() { return S; }, set, showTab, toast,
-    apply(o) { Object.assign(S, o); update(); }, fmtLen, fmtUm };
+    apply(o) { Object.assign(S, o); update(); }, fmtLen, fmtUm, DEFAULTS };
 })();

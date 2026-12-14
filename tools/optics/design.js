@@ -13,6 +13,7 @@
     { name: "유리 기포", g: { fovW: 80, fovH: 60, defectUm: 100, pxPerDefect: 3, surface: "transparent", defect: "foreign", wdMin: 200, wdMax: 600, dofMm: 5, speed: 300 } },
     { name: "라벨 문자 OCR", g: { fovW: 100, fovH: 60, defectUm: 300, pxPerDefect: 4, surface: "glossy", defect: "print", wdMin: 200, wdMax: 800, dofMm: 10, speed: 500 } },
     { name: "금속 각인", g: { fovW: 20, fovH: 15, defectUm: 40, pxPerDefect: 3, surface: "matte", defect: "engrave", wdMin: 60, wdMax: 250, dofMm: 0.5, speed: 0 } },
+    { name: "부품 치수 측정", g: { fovW: 30, fovH: 24, defectUm: 30, pxPerDefect: 2, surface: "matte", defect: "dimension", wdMin: 60, wdMax: 300, dofMm: 2, speed: 0 } },
     { name: "50mm에서 10µm", g: { fovW: 50, fovH: 40, defectUm: 10, pxPerDefect: 3, surface: "glossy", defect: "scratch", wdMin: 100, wdMax: 400, dofMm: 0, speed: 0 } },
   ];
   const FIELDS = { fovW: "g-fovW", fovH: "g-fovH", defectUm: "g-defect", pxPerDefect: "g-px", surface: "g-surface", defect: "g-defect-type", wdMin: "g-wdMin", wdMax: "g-wdMax", dofMm: "g-dof", speed: "g-speed" };
@@ -46,12 +47,14 @@
 
   const SIM_FSTOPS = [1.4, 1.8, 2, 2.4, 2.8, 3.5, 4, 4.8, 5.6, 6.7, 8, 9.5, 11, 13, 16, 19, 22, 32];
   let last = null;
+  let lastAll = [];
 
   function openInSim(p) {
     const fmtId = p.fmt.id;
     A.apply({
       sensor: p.sensor.id, pitch: p.sensor.pitch, w: p.sensor.w, h: p.sensor.h,
-      f: p.f, N: SIM_FSTOPS.find((x) => x >= p.N - 1e-9) || p.N, lens: fmtId, mod: p.mod,
+      lensType: p.tele ? "tele" : "fa", mag: p.tele ? p.mag : A.S.mag,
+      f: p.tele ? A.S.f : p.f, N: SIM_FSTOPS.find((x) => x >= p.N - 1e-9) || p.N, lens: fmtId, mod: p.mod,
       wd: Math.round(p.wd * 10) / 10, ext: p.ext, dz: 0, cocPx: 2,
       light: Math.round(p.light * 100), exposureUs: p.exposureUs, gainDb: 0, speed: G.speed || 0,
       wl: p.N > p.nDiff * 0.9 ? "blue" : "white",
@@ -69,24 +72,25 @@
     }
     const d = O.design({ ...G });
     last = d;
-    const picks = d.picks.map((p, i) => {
+    lastAll = d.picks.concat(d.telePick ? [d.telePick] : []);
+    const card = (p, title, idx, best) => {
       const r = p.result;
       const warn = [];
       if (!p.inRange) warn.push("작동거리 범위 밖");
       if (p.dofConflict) warn.push("피사계심도 ↔ 회절 충돌");
       if (p.exposureUs < 100) warn.push("스트로브 필요");
-      return `<div class="pick${i === 0 ? " pick--best" : ""}">
+      return `<div class="pick${best ? " pick--best" : ""}">
         <div class="pick__head">
-          <div><div class="pick__title">${i === 0 ? "추천 1 · " : `대안 ${i} · `}${p.sensor.name}</div>
+          <div><div class="pick__title">${title} · ${p.sensor.name}</div>
             <div class="muted small">${p.sensor.w}×${p.sensor.h}px · ${p.sensor.pitch}µm${warn.length ? " · " + warn.map((w) => `<span class="badge badge--warn">${w}</span>`).join(" ") : ""}</div></div>
-          <button class="btn-p" data-open="${i}">시뮬레이터에서 보기</button>
+          <button class="btn-p" data-open="${idx}">시뮬레이터에서 보기</button>
         </div>
         <div class="spec">
-          <div><b>${p.f} mm</b><span>렌즈 초점거리</span></div>
+          ${p.tele ? `<div><b>${p.mag}×</b><span>텔레센트릭 배율</span></div>` : `<div><b>${p.f} mm</b><span>렌즈 초점거리</span></div>`}
           <div><b>${p.fmt.name.replace(" 렌즈", "")}</b><span>렌즈 포맷 이상</span></div>
-          <div><b>F${p.N}</b><span>조리개</span></div>
+          <div><b>F${p.N}</b><span>${p.tele ? "작업 F값" : "조리개"}</span></div>
           <div><b>${fmtLen(p.wd)}</b><span>작동거리</span></div>
-          <div><b>${p.ext > 0 ? p.ext + " mm" : "없음"}</b><span>익스텐션</span></div>
+          ${p.tele ? `<div><b>Ø${r.frontDia.toFixed(0)} mm↑</b><span>렌즈 앞 지름</span></div>` : `<div><b>${p.ext > 0 ? p.ext + " mm" : "없음"}</b><span>익스텐션</span></div>`}
           <div><b>${fmtLen(r.fovW)} × ${fmtLen(r.fovH)}</b><span>실제 시야</span></div>
           <div><b>${r.resUm.toFixed(2)} µm/px</b><span>해상도</span></div>
           <div><b>${fmtLen(r.dof)}</b><span>피사계심도</span></div>
@@ -94,8 +98,11 @@
         </div>
         <ul class="reasons">${p.reasons.map((x) => `<li>${x}</li>`).join("")}</ul>
       </div>`;
-    }).join("");
-
+    };
+    const all = d.picks.slice();
+    if (d.telePick) all.push(d.telePick);
+    const picks = d.picks.map((p, i) => card(p, i === 0 ? "추천 1" : `대안 ${i}`, i, i === 0)).join("")
+      + (d.telePick ? card(d.telePick, "텔레센트릭 대안", all.length - 1, false) : "");
     const lights = d.lighting.map((l, i) => `<div class="light-item"><span class="rank">${i + 1}</span><div><b>${l.name}</b><div class="muted small" style="font-size:12.8px">${l.why}</div></div></div>`).join("");
 
     $("#design-out").innerHTML = `
@@ -107,7 +114,7 @@
         </div>
         <ol class="steps">${d.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
       </div>
-      ${d.picks.length ? `<div class="card"><div class="view__head"><h2>카메라 · 렌즈 추천</h2><span class="muted small">조건을 만족하는 센서 ${d.candidatesCount}종 중 상위 ${d.picks.length}개</span></div><div style="display:grid;gap:10px">${picks}</div></div>`
+      ${all.length ? `<div class="card"><div class="view__head"><h2>카메라 · 렌즈 추천</h2><span class="muted small">조건을 만족하는 센서 ${d.candidatesCount}종 중 상위 ${d.picks.length}개${d.telePick ? " + 텔레센트릭" : ""}</span></div><div style="display:grid;gap:10px">${picks}</div></div>`
         : `<div class="card"><div class="warn warn--warn">이 조건을 한 장으로 만족하는 센서가 목록에 없어요. 시야를 나눠 여러 번 찍거나, 라인 스캔 카메라(물체가 움직이는 경우), 결함을 덮는 픽셀 수를 줄이는 방법(서브픽셀 처리, 2px)을 검토하세요.</div></div>`}
       <div class="card">
         <div class="view__head"><h2>조명 추천</h2><button class="btn-s" id="to-light">조명 실험실에서 비교</button></div>
@@ -115,7 +122,7 @@
         ${d.wavelengthTip ? `<p class="hint">파장 팁: ${d.wavelengthTip}</p>` : ""}
       </div>
       <p class="hint">렌즈 최단 촬영거리는 일반 FA 렌즈 기준(최소 100mm 또는 초점거리의 4배)으로 가정했어요. 실제 렌즈 사양서의 MOD로 시뮬레이터에서 다시 확인하세요.</p>`;
-    $("#design-out").querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => openInSim(last.picks[+b.dataset.open])));
+    $("#design-out").querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => openInSim(lastAll[+b.dataset.open])));
     const tl = $("#to-light");
     if (tl) tl.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("optics:light-preset", { detail: { surface: G.surface, defect: G.defect, light: d.lighting[0].id } }));

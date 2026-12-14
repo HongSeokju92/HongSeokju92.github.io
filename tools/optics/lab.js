@@ -15,6 +15,7 @@
     { id: "ring", type: "ring", elev: 60, label: "링 60°" },
     { id: "lowangle", type: "ring", elev: 15, label: "저각 링 15°" },
     { id: "dome", type: "dome", label: "돔" },
+    { id: "cdi", type: "cdi", label: "동축+돔" },
     { id: "bar", type: "bar", elev: 30, label: "바 30°" },
     { id: "backlight", type: "backlight", label: "백라이트" },
   ];
@@ -347,6 +348,7 @@
       ring: "카메라를 둘러싼 링에서 비스듬히 비춰요. 각도가 높으면(60° 이상) 무광 물체를 고르게 밝히고, 광택면에서는 링 모양 반사가 생길 수 있어요.",
       lowangle: "거의 수평에 가까운 각도에서 비춰요. 평평한 면의 정반사는 카메라를 벗어나 <b>바탕은 어둡고</b>, 스크래치·각인·먼지처럼 튀어나오거나 파인 곳만 빛을 카메라 쪽으로 흩어 <b>밝게 빛나요</b>. 암시야(dark field) 조명.",
       dome: "반구 안쪽 전체에서 고르게 확산광을 비춰요. 곡면·요철이 심한 광택면의 반사 얼룩을 없애는 데 강하지만, <b>평평한 거울면에는 꼭대기 카메라 구멍이 비쳐 가운데가 어두워져요</b> (동축+돔 조합으로 보완).",
+      cdi: "돔 꼭대기 구멍 자리를 하프미러 동축광으로 채운 조명(CDI)이에요. 모든 방향에서 빛이 고르게 와서 <b>평평한 거울면도 곡면도 반사 얼룩 없이 균일</b>하게 보여요. 대신 표면 요철 정보도 같이 지워져서 얕은 스크래치·찍힘은 약해져요.",
       bar: "한쪽에서만 비춰서 높낮이가 그림자와 하이라이트로 방향성 있게 드러나요. 찍힘·각인처럼 입체 결함을 강조하고, 각도를 바꿔 대비를 조절해요.",
       backlight: "물체 뒤에서 비춰 실루엣을 만들어요. <b>외곽 치수와 구멍 측정에 가장 정확</b>하고, 투명체 안의 이물·기포·스크래치는 빛을 꺾어서 어둡게 보여요. 불투명한 표면의 결함은 보이지 않아요.",
     };
@@ -404,12 +406,16 @@
       ray(flatX, surfY, rx, ry, refl);
       ray(sx, sy, defX, surfY + 3, lightC);
       ray(defX, surfY + 3, cx + 2, lensY, scat, true);
-    } else if (st.type === "dome") {
+    } else if (st.type === "dome" || st.type === "cdi") {
       c.strokeStyle = lightC; c.beginPath(); c.arc(cx, surfY, 130, Math.PI + 0.05, Math.PI * 1.5 - 0.09); c.stroke();
       c.beginPath(); c.arc(cx, surfY, 130, Math.PI * 1.5 + 0.09, -0.05); c.stroke();
       for (let k = 0; k < 5; k++) { const t = Math.PI + 0.3 + k * 0.6; const x = cx + Math.cos(t) * 128, y = surfY + Math.sin(t) * 128; ray(x, y, flatX + k * 4, surfY, "rgba(255,209,102,.6)"); }
       ray(flatX, surfY, cx - 4, lensY, refl);
-      c.fillStyle = "#94a3b8"; c.fillText("카메라 구멍", cx, surfY - 136);
+      if (st.type === "cdi") {
+        c.strokeStyle = "#7dd3fc"; c.lineWidth = 2; c.beginPath(); c.moveTo(cx - 14, lensY + 34); c.lineTo(cx + 14, lensY + 14); c.stroke();
+        ray(cx + 40, lensY + 24, cx, lensY + 24, lightC); ray(cx, lensY + 24, cx, surfY, lightC);
+        c.fillStyle = "#94a3b8"; c.fillText("하프미러 동축광", cx + 70, lensY + 20);
+      } else { c.fillStyle = "#94a3b8"; c.fillText("카메라 구멍", cx, surfY - 136); }
     } else if (st.type === "backlight") {
       c.fillStyle = lightC; c.fillRect(cx - 120, surfY + 20, 240, 8);
       for (let k = -3; k <= 3; k++) ray(cx + k * 30, surfY + 20, cx + k * 30 * 0.3, lensY, k === 1 ? scat : "rgba(255,209,102,.7)", k === 1);

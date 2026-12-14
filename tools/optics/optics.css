@@ -153,8 +153,8 @@ select { width: 100%; background: var(--panel-2); color: var(--text); border: 1p
 #lab-big { display: block; width: 100%; image-rendering: auto; }
 .lab .view__canvas { width: min(100%, calc(58vh * 4 / 3)); }
 .lab__angle { margin-top: 10px; }
-.thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-@media (max-width: 700px) { .thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.thumbs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+@media (max-width: 900px) { .thumbs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .thumb { border: 1px solid var(--line); background: #000; border-radius: 8px; overflow: hidden; cursor: pointer; padding: 0; color: var(--text); font: inherit; }
 .thumb canvas { display: block; width: 100%; aspect-ratio: 4 / 3; }
 .thumb div { font-size: 11.5px; padding: 4px 6px; background: var(--panel-2); text-align: left; display: flex; justify-content: space-between; gap: 4px; }
@@ -172,3 +172,34 @@ select { width: 100%; background: var(--panel-2); color: var(--text); border: 1p
 .score-table tr.is-sel td { color: var(--text); background: rgba(90,209,255,.06); }
 .score-defect { font-size: 12px; font-weight: 700; color: var(--brand); margin: 10px 0 2px; }
 .computing { color: var(--muted); font-size: 12.5px; padding: 6px 0; }
+
+.profile { margin-top: 10px; background: #0d131b; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.profile__head { display: flex; justify-content: space-between; font-size: 12.5px; }
+.profile__head b { font-family: var(--mono); }
+#cv-profile { display: block; width: 100%; height: 70px; margin-top: 4px; }
+
+.compare { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.compare__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.compare__head .btn-s { padding: 3px 9px; font-size: 12px; }
+.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cmp th, .cmp td { padding: 4px 3px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.cmp th:first-child, .cmp td:first-child { text-align: left; color: var(--muted); white-space: normal; }
+.cmp td { font-family: var(--mono); }
+.cmp .better { color: var(--ok); }
+.cmp button { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; }
+
+/* 실습 */
+.learn { padding: 14px; max-width: 1200px; margin: 0 auto; }
+.learn-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.lesson { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+.lesson__no { font-family: var(--mono); color: var(--amber); font-size: 12px; font-weight: 700; }
+.lesson h3 { margin: 0; font-size: 15px; }
+.lesson p { margin: 0; color: var(--muted); font-size: 13px; }
+.lesson .btn-p { justify-self: start; }
+.lesson.is-done { border-color: rgba(74,222,128,.4); }
+.guide { border-color: color-mix(in srgb, var(--amber) 50%, var(--line)); }
+.guide__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.guide ol { margin: 8px 0; padding-left: 20px; font-size: 13px; }
+.guide li { margin: 3px 0; }
+.guide details { font-size: 13px; }
+.guide summary { cursor: pointer; color: var(--amber); font-weight: 600; }

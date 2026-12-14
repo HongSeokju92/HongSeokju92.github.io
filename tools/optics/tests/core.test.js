@@ -120,3 +120,34 @@ test("역설계: 60×50mm, 100µm 결함 → 추천 구성이 목표 해상도·
   }
   assert.ok(d.picks[0].inRange);
 });
+
+test("텔레센트릭: 배율 고정, 피사계심도 = 2cN/m², 디포커스 = dz·m²/N", () => {
+  const t = { ...base, tele: true, mag: 0.5, N: 8, wd: 110, ic: 16 };
+  const r = O.compute(t);
+  near(r.m, 0.5, 1e-12);
+  near(r.fovW, 8.4456 / 0.5, 1e-6);
+  const c = 2 * 0.00345;
+  near(r.dof, (2 * c * 8) / 0.25, 1e-9);
+  near(r.Neff, 8, 1e-12);
+  // 물체가 움직여도 배율(시야)은 그대로, 경계에서 흐림 = 착란원
+  const r2 = O.compute({ ...t, dz: r.dof / 2 });
+  near(r2.fovW, r.fovW, 1e-12);
+  near(r2.defocusUm, c * 1000, 1e-9);
+  assert.ok(r2.inDof);
+  assert.ok(r.cornerIllum > 0.99);
+});
+
+test("역설계: 치수 측정이면 텔레센트릭 대안도 추천", () => {
+  const d = O.design({ fovW: 30, fovH: 24, defectUm: 60, pxPerDefect: 3, wdMin: 50, wdMax: 400, dofMm: 3, speed: 0, surface: "matte", defect: "dimension" });
+  assert.ok(d.telePick);
+  const r = d.telePick.result;
+  assert.ok(r.tele && r.fovW >= 30 - 1e-6 && r.fovH >= 24 - 1e-6);
+  assert.ok(r.resUm <= 20 + 1e-6);
+  if (!d.telePick.dofConflict) assert.ok(r.dof >= 3 * 0.999, r.dof);
+  assert.equal(d.lighting[0].id, "backlight");
+});
+
+test("원근 오차: 일반 렌즈 1/WD, 텔레센트릭 0", () => {
+  near(O.compute(base).scalePerMm, 1 / 200, 1e-12);
+  assert.equal(O.compute({ ...base, tele: true, mag: 0.5, N: 8, wd: 110 }).scalePerMm, 0);
+});
