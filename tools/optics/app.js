@@ -648,11 +648,13 @@
   }
 
   // ── 탭 · 버튼 ──
-  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("is-active", x === t));
-    ["sim", "design", "light"].forEach((id) => { document.getElementById("tab-" + id).hidden = id !== t.dataset.tab; });
+  function showTab(name) {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("is-active", x.dataset.tab === name));
+    ["sim", "design", "light"].forEach((id) => { document.getElementById("tab-" + id).hidden = id !== name; });
     dirty = true;
-  }));
+    window.dispatchEvent(new CustomEvent("optics:tab", { detail: name }));
+  }
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("is-on"); setTimeout(() => t.classList.remove("is-on"), 1800); }
   $("#btn-share").addEventListener("click", async () => {
     const url = shareUrl();
@@ -665,5 +667,6 @@
   buildControls();
   update();
   requestAnimationFrame(frame);
-  window.__optics = { get R() { return R; }, get S() { return S; }, set };
+  window.__optics = { get R() { return R; }, get S() { return S; }, set, showTab, toast,
+    apply(o) { Object.assign(S, o); update(); }, fmtLen, fmtUm };
 })();

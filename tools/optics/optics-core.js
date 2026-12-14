@@ -203,6 +203,143 @@
     return r;
   }
 
-  return { SENSORS, LENS_FORMATS, WAVELENGTHS, imageDistance, objectDistance, focusTravel,
+
+  // ─────────────────────────────────────────────
+  //  역설계: 목표 → 구성 추천
+  // ─────────────────────────────────────────────
+  const FOCALS = [6, 8, 12, 16, 25, 35, 50, 75, 100];
+  const F_STOPS = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
+  const defaultMod = (f) => Math.max(100, 4 * f);
+  const snapStop = (n) => F_STOPS.find((x) => x >= n - 1e-9) || F_STOPS[F_STOPS.length - 1];
+
+  // 표면 × 결함 → 조명 추천 (순서 = 우선순위)
+  const LIGHTING_RULES = {
+    glossy: {
+      scratch: [["coaxial", "평평한 광택면은 동축 조명을 정반사로 받아 밝게 보이고, 스크래치는 빛을 옆으로 흩어서 어둡게 드러나요 (명시야)."], ["lowangle", "스크래치가 아주 얕으면 낮은 각도 조명(암시야)에서 배경은 어둡고 스크래치 가장자리만 밝게 빛나요."]],
+      dent: [["lowangle", "찍힘·눌림은 낮은 각도 조명에서 경사면이 그림자와 반짝임을 만들어 잘 보여요."], ["coaxial", "평면도가 좋은 면이면 동축 조명에서 기울어진 부분이 어둡게 보여요."]],
+      foreign: [["coaxial", "광택면 위 이물은 정반사가 깨져서 동축 조명에서 어둡게 보여요."], ["dome", "표면 반사 얼룩을 없애고 이물 색 차이만 보려면 돔 조명."]],
+      print: [["dome", "광택면 인쇄는 반사 때문에 글자가 날아가기 쉬워서, 모든 방향에서 고르게 비추는 돔 조명이 안정적이에요."], ["coaxial", "평평하면 동축 조명도 반사 없이 고르게 비춰요."]],
+      engrave: [["lowangle", "각인은 높낮이 차이라 낮은 각도 조명에서 테두리가 선명해져요."], ["coaxial", "레이저 각인처럼 표면 결이 바뀐 경우 동축 조명에서 어둡게 보여요."]],
+      dimension: [["backlight", "외곽 치수는 백라이트로 실루엣을 만들면 표면 반사와 상관없이 경계가 가장 안정적이에요."], ["coaxial", "윗면 패턴 치수라면 동축 조명."]],
+    },
+    matte: {
+      scratch: [["lowangle", "무광면 스크래치는 결이 달라져서 낮은 각도 조명에서 밝은 선으로 떠올라요."], ["ring", "깊은 스크래치는 링 조명에서도 그림자로 보여요."]],
+      dent: [["lowangle", "낮은 각도 조명이 찍힘 경사면에 그림자를 만들어요."], ["bar", "한 방향 바 조명으로 그림자 방향을 정해 주면 판정이 안정적이에요."]],
+      foreign: [["ring", "무광면 이물은 색·밝기 차이로 보이므로 링 조명으로 고르게 비추면 충분해요."], ["lowangle", "얇은 먼지·섬유는 낮은 각도에서 빛나서 더 잘 보여요."]],
+      print: [["ring", "무광면 인쇄는 링 조명이나 바 조명으로 고르게 비추면 대비가 좋아요."], ["dome", "굴곡이 있으면 돔 조명."]],
+      engrave: [["lowangle", "각인 테두리 그림자를 만들려면 낮은 각도 조명."], ["bar", "한쪽 바 조명으로 그림자를 강조."]],
+      dimension: [["backlight", "외곽 치수는 백라이트 실루엣이 가장 정확해요."], ["ring", "윗면 특징 치수라면 링 조명."]],
+    },
+    transparent: {
+      scratch: [["lowangle", "투명체 스크래치는 낮은 각도나 옆에서 비추면 빛이 흩어져 밝은 선으로 보여요 (암시야)."], ["backlight", "백라이트 앞에서는 굴절 때문에 어두운 선으로 보여요."]],
+      dent: [["backlight", "투명체의 눌림·기포는 백라이트에서 굴절 차이로 테두리가 보여요."], ["lowangle", "암시야로 경계만 밝게."]],
+      foreign: [["backlight", "투명체 안 이물·기포는 백라이트에서 어두운 점으로 가장 잘 보여요."], ["lowangle", "흰 이물은 암시야에서 밝게 빛나요."]],
+      print: [["backlight", "투명 필름 인쇄는 백라이트로 투과 대비를 보면 안정적이에요."], ["coaxial", "윗면 인쇄 반사를 볼 때는 동축."]],
+      engrave: [["lowangle", "투명체 각인은 낮은 각도에서 빛을 흩어 밝게 보여요."], ["backlight", "깊은 각인은 백라이트에서도 보여요."]],
+      dimension: [["backlight", "투명체도 외곽은 백라이트에서 굴절로 경계가 생겨요. 확산판 백라이트를 쓰세요."], ["lowangle", "가장자리를 밝게 띄우는 암시야도 방법."]],
+    },
+    curved: {
+      scratch: [["dome", "곡면 광택면은 방향마다 반사가 달라서 돔 조명으로 반사를 고르게 만든 뒤 스크래치 대비를 봐요."], ["lowangle", "곡률이 작으면 낮은 각도 링 조명."]],
+      dent: [["dome", "곡면의 찍힘은 돔 조명에서 반사 왜곡으로 보이지만 대비가 약할 수 있어요. 줄무늬 조명(패턴)도 고려."], ["bar", "곡면을 따라 바 조명 반사선이 휘는 모양으로 찍힘을 볼 수 있어요."]],
+      foreign: [["dome", "곡면 위 이물은 돔 조명으로 반사를 없애야 보여요."], ["ring", "무광 곡면이면 링 조명."]],
+      print: [["dome", "캔·병 같은 곡면 인쇄는 돔 조명이 표준이에요."], ["bar", "넓은 확산 바 조명 두 개를 양쪽에."]],
+      engrave: [["lowangle", "곡면 각인도 낮은 각도 조명으로 테두리를 띄워요."], ["dome", "반사가 심하면 돔."]],
+      dimension: [["backlight", "곡면 물체 외곽은 백라이트 실루엣."], ["dome", "윗면 특징은 돔."]],
+    },
+  };
+  const LIGHT_NAMES = { coaxial: "동축 조명", ring: "링 조명", dome: "돔 조명", bar: "바 조명", backlight: "백라이트", lowangle: "저각도 링 조명 (암시야)" };
+
+  /**
+   * goal = { fovW, fovH, defectUm, pxPerDefect, wdMin, wdMax, dofMm, speed,
+   *          surface, defect, cocPx, lambda }
+   */
+  function design(g) {
+    const pxPer = g.pxPerDefect || 3;
+    const lambda = g.lambda || 550;
+    const cocPx = g.cocPx || 2;
+    const needRes = g.defectUm / pxPer; // µm/px 이하여야 함
+    const needPxW = Math.ceil((g.fovW * 1000) / needRes);
+    const needPxH = Math.ceil((g.fovH * 1000) / needRes);
+    const steps = [];
+    steps.push(`결함 ${g.defectUm}µm 를 ${pxPer}픽셀 이상으로 덮으려면 해상도가 ${needRes.toFixed(2)} µm/px 이하여야 해요.`);
+    steps.push(`시야 ${g.fovW}×${g.fovH}mm 를 그 해상도로 담으려면 최소 ${needPxW.toLocaleString()}×${needPxH.toLocaleString()} 픽셀이 필요해요.`);
+
+    const candidates = [];
+    for (const s of SENSORS) {
+      const sW = (s.w * s.pitch) / 1000, sH = (s.h * s.pitch) / 1000;
+      const m = Math.min(sW / g.fovW, sH / g.fovH); // 두 축 모두 시야를 덮는 배율
+      const res = s.pitch / m;
+      if (res > needRes * 1.0001) continue;
+      const diag = Math.hypot(sW, sH);
+      const fmt = LENS_FORMATS.find((x) => x.ic >= diag * 0.98) || LENS_FORMATS[LENS_FORMATS.length - 1];
+      // 렌즈 고르기
+      let best = null;
+      for (const f of FOCALS) {
+        const wd = (f * (1 + m)) / m; // u = f(1+m)/m
+        const v = f * (1 + m);
+        const mod = defaultMod(f);
+        const travel = focusTravel(f, mod);
+        const ext = Math.max(0, v - f - travel);
+        const inRange = wd >= g.wdMin && wd <= g.wdMax;
+        const target = Math.sqrt(g.wdMin * g.wdMax);
+        let score = Math.abs(Math.log(wd / target));
+        if (!inRange) score += 5 + Math.abs(Math.log(wd / (wd < g.wdMin ? g.wdMin : g.wdMax))) * 4;
+        if (ext > 0) score += 0.6 + ext / f;
+        if (f < 8 && m > 0.05) score += 1; // 짧은 렌즈는 왜곡이 큼
+        if (!best || score < best.score) best = { f, wd, v, mod, ext: Math.ceil(ext * 2) / 2, inRange, score };
+      }
+      // 조리개: 피사계심도 vs 회절
+      const c = (cocPx * s.pitch) / 1000;
+      const nDof = g.dofMm > 0 ? (g.dofMm * m * m) / (2 * c * (1 + m)) : 0;
+      const nDiff = (2 * s.pitch) / (2.44 * (lambda / 1000) * (1 + m));
+      let N = snapStop(Math.max(2.8, nDof));
+      const dofConflict = nDof > nDiff * 1.3;
+      // 픽셀 여유 · 비용 점수
+      const margin = needRes / res; // 1 이상
+      const mp = (s.w * s.h) / 1e6;
+      const score = best.score + mp * 0.05 + (margin > 2.5 ? (margin - 2.5) * 0.3 : 0) + (margin < 1.25 ? (1.25 - margin) * 4 : 0) + (dofConflict ? 2 : 0) + (best.inRange ? 0 : 3);
+      candidates.push({ sensor: s, m, res, margin, fmt, lens: best, N, nDof, nDiff, dofConflict, score });
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    const picks = candidates.slice(0, 3).map((c) => finishPick(c, g, lambda, cocPx));
+    if (!picks.length) steps.push("목록의 센서로는 이 시야와 결함 크기를 한 번에 볼 수 없어요. 시야를 나눠 여러 번 찍거나(여러 대 카메라·이동 촬영), 라인 스캔 카메라를 고려하세요.");
+    const rules = (LIGHTING_RULES[g.surface] || LIGHTING_RULES.matte)[g.defect] || LIGHTING_RULES.matte.foreign;
+    const lighting = rules.map(([id, why]) => ({ id, name: LIGHT_NAMES[id], why }));
+    let wl = null;
+    if (picks[0] && picks[0].N > picks[0].nDiff * 0.9) wl = "회절 한계 근처라서 청색(470nm) 조명을 쓰면 에어리 원반이 15% 작아져요.";
+    else if (g.defect === "print") wl = "인쇄 색과 반대 색 조명을 쓰면 글자가 더 진하게 보여요 (빨간 글자 → 녹색·청색 조명).";
+    else if (g.surface === "transparent") wl = "투명체는 적외선보다 가시광·청색에서 굴절 대비가 더 잘 나와요.";
+    return { needRes, needPxW, needPxH, steps, picks, lighting, wavelengthTip: wl, candidatesCount: candidates.length };
+  }
+
+  function finishPick(c, g, lambda, cocPx) {
+    const L = c.lens;
+    const p = { pitch: c.sensor.pitch, w: c.sensor.w, h: c.sensor.h, f: L.f, N: c.N, wd: L.wd, ext: L.ext,
+      mod: L.mod, dz: 0, lambda, cocPx, ic: c.fmt.ic, light: 1, exposureUs: 1000, gainDb: 0, speed: g.speed || 0 };
+    // 노출: 모션 블러 ≤ 1px
+    let exposureUs = 1000;
+    if (g.speed > 0) exposureUs = Math.max(5, Math.floor(((c.res / 1000) / g.speed) * 1e6));
+    exposureUs = Math.min(exposureUs, 5000);
+    p.exposureUs = exposureUs;
+    // 신호 50%가 되는 조명 세기
+    const r0 = compute({ ...p, light: 1 });
+    p.light = 0.5 / r0.rawSignal;
+    const r = compute(p);
+    const reasons = [];
+    reasons.push(`${c.sensor.name}: 시야를 ${r.fovW.toFixed(1)}×${r.fovH.toFixed(1)}mm 로 덮으면 ${r.resUm.toFixed(2)} µm/px — 목표(${(g.defectUm / (g.pxPerDefect || 3)).toFixed(2)})보다 ${c.margin.toFixed(2)}배 촘촘해요.`);
+    reasons.push(`초점거리 ${L.f}mm 렌즈면 배율 ${c.m.toFixed(3)}× 에서 작동거리 약 ${L.wd.toFixed(0)}mm${L.inRange ? " (허용 범위 안)" : " — 허용 범위를 벗어나요"}${L.ext > 0 ? `, 익스텐션 ${L.ext}mm 필요` : ", 익스텐션 없이 초점 가능"}.`);
+    reasons.push(`센서 대각선 ${r.sensorDiag.toFixed(1)}mm 를 덮는 ${c.fmt.name} 이상을 쓰세요.`);
+    if (g.dofMm > 0) reasons.push(c.dofConflict
+      ? `피사계심도 ${g.dofMm}mm 를 얻으려면 F${c.nDof.toFixed(1)} 이 필요한데, F${c.nDiff.toFixed(1)} 를 넘으면 회절로 해상도가 깎여요. 픽셀이 큰 센서로 배율을 낮추거나 높이 보정(오토포커스·여러 장 촬영)을 고려하세요.`
+      : `피사계심도 ${g.dofMm}mm → F${c.nDof.toFixed(1)} 이상 필요, 회절 한계 F${c.nDiff.toFixed(1)} 안이라 F${c.N} 추천 (실제 심도 ${r.dof.toFixed(2)}mm).`);
+    else reasons.push(`회절 한계 F${c.nDiff.toFixed(1)} 보다 밝은 F${c.N} 추천 (피사계심도 ${r.dof.toFixed(2)}mm).`);
+    if (g.speed > 0) reasons.push(`이동 ${g.speed}mm/s 에서 끌림을 1픽셀 이하로 하려면 노출 ${exposureUs}µs 이하${exposureUs < 100 ? " — 스트로브(순간 점등) 조명을 쓰세요" : ""}.`);
+    reasons.push(`이 노출에서 흰 물체가 50% 밝기가 되려면 기준 대비 조명 ${Math.round(p.light * 100)}% 가 필요해요${p.light > 4 ? " — 밝은 조명이나 스트로브 과구동이 필요해요" : ""}.`);
+    return { sensor: c.sensor, fmt: c.fmt, f: L.f, wd: L.wd, ext: L.ext, mod: L.mod, N: c.N, m: c.m, res: c.res,
+      margin: c.margin, nDiff: c.nDiff, nDof: c.nDof, dofConflict: c.dofConflict, inRange: L.inRange,
+      exposureUs, light: p.light, result: r, params: p, reasons };
+  }
+
+  return { design, LIGHTING_RULES, LIGHT_NAMES, SENSORS, LENS_FORMATS, WAVELENGTHS, imageDistance, objectDistance, focusTravel,
     depthOfField, relativeIllumination, compute, clamp, smoothstep };
 });

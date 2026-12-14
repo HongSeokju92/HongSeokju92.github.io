@@ -95,3 +95,28 @@ test("모션 블러: 속도 × 노출 / 해상도", () => {
 test("작동거리 ≤ 초점거리면 계산 안 함", () => {
   assert.equal(O.compute({ ...base, wd: 20 }).valid, false);
 });
+
+test("역설계: 50mm 시야에서 10µm 스크래치", () => {
+  const d = O.design({ fovW: 50, fovH: 40, defectUm: 10, pxPerDefect: 3, wdMin: 100, wdMax: 400, dofMm: 0, speed: 0, surface: "glossy", defect: "scratch" });
+  near(d.needRes, 10 / 3, 1e-9);
+  assert.equal(d.needPxW, Math.ceil(50000 / (10 / 3)));
+  // 15000px 가로가 필요 → 목록의 단일 센서로는 불가
+  assert.equal(d.picks.length, 0);
+  assert.equal(d.lighting[0].id, "coaxial");
+});
+
+test("역설계: 60×50mm, 100µm 결함 → 추천 구성이 목표 해상도·시야를 만족", () => {
+  const g = { fovW: 60, fovH: 50, defectUm: 100, pxPerDefect: 3, wdMin: 150, wdMax: 500, dofMm: 2, speed: 200, surface: "matte", defect: "foreign" };
+  const d = O.design(g);
+  assert.ok(d.picks.length > 0);
+  for (const p of d.picks) {
+    const r = p.result;
+    assert.equal(r.focusState, "ok");
+    assert.ok(r.fovW >= 60 - 1e-6 && r.fovH >= 50 - 1e-6, `fov ${r.fovW}x${r.fovH}`);
+    assert.ok(r.resUm <= 100 / 3 + 1e-6);
+    near(r.signal, 0.5, 1e-6);
+    assert.ok(r.motionPx <= 1.0001);
+    if (!p.dofConflict) assert.ok(r.dof >= 2 * 0.95, `dof ${r.dof}`);
+  }
+  assert.ok(d.picks[0].inRange);
+});
