@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PixelMe · 사진으로 도트 캐릭터 만들기</title>
+  <meta name="description" content="사진 한 장으로 걷는 도트 캐릭터와 게임용 스프라이트 시트를 만듭니다. 사진은 기기 밖으로 나가지 않습니다.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top__in">
+      <a class="logo" href="./"><img src="icon.svg" alt="" width="28" height="28"><b>PixelMe</b><span>사진으로 도트 캐릭터</span></a>
+      <a class="top__link" href="../project.html?id=pixelme">소개</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 왼쪽: 설정 -->
+    <aside class="panel">
+      <section class="card" id="step-photo">
+        <h2><i>1</i>사진 넣기</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/*" hidden>
+          <span class="drop__big">사진을 끌어 놓거나 눌러서 고르기</span>
+          <span class="drop__small">사람·반려동물 전신 사진이 잘 나와요. 사진은 이 기기 밖으로 나가지 않습니다.</span>
+        </label>
+        <button class="link" id="sample">예시 사진으로 해 보기</button>
+        <button class="link link--muted" id="reset-settings">설정 처음대로</button>
+      </section>
+
+      <section class="card" id="step-bg">
+        <h2><i>2</i>배경 지우기</h2>
+        <div class="seg" id="bg-mode">
+          <label><input type="radio" name="bg" value="ai" checked><span>AI 자동</span></label>
+          <label><input type="radio" name="bg" value="flat"><span>단색 배경</span></label>
+          <label><input type="radio" name="bg" value="none"><span>안 지움</span></label>
+        </div>
+        <p class="hint" id="bg-hint">처음 한 번 AI 모델(약 40MB)을 받습니다. 그다음부터는 바로 됩니다.</p>
+        <div class="field" id="tol-field" hidden>
+          <label>비슷한 색 범위 <output id="tol-out"></output></label>
+          <input type="range" id="tol" min="10" max="120" value="40">
+        </div>
+        <div class="progress" id="progress" hidden><div class="progress__bar" id="progress-bar"></div><span id="progress-text"></span></div>
+      </section>
+
+      <section class="card" id="step-pixel">
+        <h2><i>3</i>도트 모양</h2>
+        <div class="field"><label>키 (픽셀) <output id="height-out"></output></label><input type="range" id="height" min="16" max="96" step="2" value="48"></div>
+        <div class="field"><label>색 수 <output id="colors-out"></output></label><input type="range" id="colors" min="3" max="32" value="14"></div>
+        <div class="field"><label>눈·선 살리기 <output id="detail-out"></output></label><input type="range" id="detail" min="0" max="1" step="0.05" value="0.6"></div>
+        <div class="field"><label>머리 크기 (귀엽게) <output id="head-out"></output></label><input type="range" id="head" min="1" max="1.7" step="0.05" value="1.3"></div>
+        <div class="field"><label>머리 끝 위치 <output id="headline-out"></output></label><input type="range" id="headline" min="0.15" max="0.5" step="0.01" value="0.28"></div>
+        <div class="field"><label>채도 <output id="sat-out"></output></label><input type="range" id="sat" min="0.5" max="2" step="0.05" value="1.2"></div>
+        <div class="field"><label>대비 <output id="con-out"></output></label><input type="range" id="con" min="0.6" max="1.8" step="0.05" value="1.1"></div>
+        <div class="field"><label>밝기 <output id="bri-out"></output></label><input type="range" id="bri" min="-60" max="60" step="2" value="0"></div>
+        <div class="field"><label>색 모음</label>
+          <select id="preset">
+            <option value="">사진 색 그대로</option>
+            <option value="sweetie16">Sweetie 16</option>
+            <option value="pico8">PICO-8 (16색)</option>
+            <option value="gameboy">게임보이 (4색)</option>
+            <option value="mono">흑백 (4색)</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="outline" checked> 외곽선</label>
+          <input type="color" id="outline-color" value="#181425" title="외곽선 색">
+          <label class="check"><input type="checkbox" id="clean" checked> 점 정리</label>
+        </div>
+      </section>
+
+      <section class="card" id="step-anim">
+        <h2><i>4</i>움직임</h2>
+        <div class="field"><label>다리 시작 위치 <output id="leg-out"></output></label><input type="range" id="leg" min="0.4" max="0.92" step="0.01" value="0.7"></div>
+        <div class="field"><label>두 다리 나누는 곳 <output id="split-out"></output></label><input type="range" id="split" min="0.25" max="0.75" step="0.01" value="0.5"></div>
+        <div class="field"><label>속도 <output id="speed-out"></output></label><input type="range" id="speed" min="0.5" max="2" step="0.1" value="1"></div>
+        <div class="seg" id="face">
+          <label><input type="radio" name="face" value="right" checked><span>사진이 정면·오른쪽을 봄</span></label>
+          <label><input type="radio" name="face" value="left"><span>왼쪽을 봄</span></label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="arms" checked> 팔 흔들기</label>
+          <label class="check"><input type="checkbox" id="back" checked> 뒷모습 만들기</label>
+        </div>
+        <p class="hint">미리보기의 주황 선이 다리 시작, 하늘색 선이 두 다리를 나누는 곳이에요. 반려동물 옆모습이면 앞다리·뒷다리가 나뉘게 맞추세요.</p>
+      </section>
+
+      <section class="card" id="step-export">
+        <h2><i>5</i>내보내기</h2>
+        <div class="field"><label>파일 이름</label><input type="text" id="name" value="character" maxlength="40"></div>
+        <div class="field"><label>확대 배율</label>
+          <div class="seg" id="scale">
+            <label><input type="radio" name="scale" value="1" checked><span>1배</span></label>
+            <label><input type="radio" name="scale" value="2"><span>2배</span></label>
+            <label><input type="radio" name="scale" value="4"><span>4배</span></label>
+            <label><input type="radio" name="scale" value="8"><span>8배</span></label>
+          </div>
+        </div>
+        <div class="buttons">
+          <button class="btn" id="dl-sheet" disabled>스프라이트 시트 (PNG + JSON)</button>
+          <button class="btn btn--ghost" id="dl-gif" disabled>지금 동작 GIF</button>
+          <button class="btn btn--ghost" id="dl-base" disabled>도트 한 장 PNG</button>
+        </div>
+        <details class="howto">
+          <summary>게임에서 쓰는 법</summary>
+          <p>시트는 줄마다 동작 하나입니다: <code>idle</code>(2), <code>walk_down</code>(4), <code>walk_up</code>(4), <code>walk_right</code>(4), <code>walk_left</code>(4), <code>jump</code>(4). 모든 칸 크기가 같고, 발바닥은 칸 아래에서 1픽셀 위 가운데입니다.</p>
+          <p>JSON은 Aseprite 형식이라 Phaser 3에서 바로 됩니다.</p>
+          <pre><code>this.load.aseprite('hero', 'character.png', 'character.json');
+// create()
+this.anims.createFromAseprite('hero');
+this.add.sprite(100, 100, 'hero').play({ key: 'walk_right', repeat: -1 });</code></pre>
+          <p>Godot·Unity는 PNG를 칸 크기(JSON의 <code>meta.pixelme.frameWidth/Height</code>)로 잘라 쓰면 됩니다. 필터는 꼭 <b>Nearest(점)</b>로 두세요.</p>
+        </details>
+      </section>
+    </aside>
+
+    <!-- 오른쪽: 미리보기 -->
+    <section class="stage">
+      <div class="empty" id="empty">
+        <img src="icon.svg" alt="" width="96" height="96">
+        <p>왼쪽에서 사진을 넣으면<br>도트 캐릭터와 걷는 모습이 여기 나와요.</p>
+      </div>
+
+      <div id="result" hidden>
+        <div class="stage__row">
+          <figure class="box box--src">
+            <figcaption>배경 지운 사진</figcaption>
+            <canvas id="cv-cutout" class="checker"></canvas>
+          </figure>
+          <figure class="box box--edit">
+            <figcaption>도트 <span class="muted" id="base-size"></span>
+              <span class="tools" id="tools">
+                <button data-tool="pen" class="on" title="연필">✏️</button>
+                <button data-tool="erase" title="지우개">🧽</button>
+                <button data-tool="pick" title="색 고르기">💧</button>
+                <button id="undo" title="되돌리기">↩</button>
+                <button id="reset-edit" title="편집 모두 지우기">⟲</button>
+              </span>
+            </figcaption>
+            <canvas id="cv-base" class="checker pixel"></canvas>
+            <div class="palette" id="palette"></div>
+            <p class="hint" id="edit-hint">칸을 눌러 직접 고칠 수 있어요. 키·머리 크기를 바꾸면 고친 칸은 사라져요.</p>
+          </figure>
+        </div>
+
+        <div class="box">
+          <figcaption>움직임 <span class="muted">— 누르면 그 동작을 GIF로 받을 수 있어요</span></figcaption>
+          <div class="anims" id="anims"></div>
+        </div>
+
+        <div class="box">
+          <figcaption>게임처럼 움직여 보기 <span class="muted">— 방향키·WASD 이동, 스페이스 점프</span></figcaption>
+          <canvas id="cv-game" class="game" width="480" height="200" tabindex="0"></canvas>
+          <div class="pad" id="pad">
+            <button data-k="left">◀</button><button data-k="up">▲</button><button data-k="down">▼</button><button data-k="right">▶</button><button data-k="jump">점프</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">PixelMe · 사진은 서버로 보내지 않고 브라우저 안에서만 처리합니다. AI 배경 지우기: <a href="https://github.com/imgly/background-removal-js" target="_blank" rel="noopener">@imgly/background-removal</a> (AGPL-3.0)</footer>
+
+  <!-- js/*.js 원본을 build.sh 로 묶은 파일. 파일을 더블클릭해 열어도 동작합니다. -->
+  <script src="js/pixelme.bundle.js"></script>
+</body>
+</html>
