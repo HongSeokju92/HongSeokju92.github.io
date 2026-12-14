@@ -5,6 +5,7 @@ import * as P from "./pixel.js";
 import { ANIMS, buildFrames } from "./animate.js";
 import { buildSheet, encodeGif } from "./export.js";
 import { aiRemoveBackground } from "./bgremove.js";
+import { SAMPLE_PNG } from "./sample-data.js";
 
 const $ = (id) => document.getElementById(id);
 const WORK_MAX = 900; // 처리용 사진 최대 크기(긴 변)
@@ -108,7 +109,7 @@ window.addEventListener("paste", (e) => {
   if (f) loadFile(f);
 });
 $("sample").addEventListener("click", async () => {
-  const blob = await (await fetch("sample.png")).blob();
+  const blob = await (await fetch(SAMPLE_PNG)).blob();
   document.querySelector("input[name=bg][value=flat]").click();
   loadFile(blob);
 });
