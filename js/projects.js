@@ -73,7 +73,7 @@ window.PROJECTS = [
     links: [
       // 저장소나 다운로드를 공개하면 여기에 추가하세요.
       // { label: "GitHub 저장소", url: "https://github.com/HongSeokju92/RemoteDesk" },
-      { label: "설치 파일 받기 (Windows, v0.3.14)", url: "remotedesk/download/RemoteDesk-Setup-0.3.14.exe" },
+      { label: "설치 파일 받기 (Windows, v0.3.15)", url: "remotedesk/download/RemoteDesk-Setup-0.3.15.exe" },
     ],
   },
 
