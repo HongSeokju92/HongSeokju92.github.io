@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>비전 광학 시뮬레이터</title>
+  <meta name="description" content="머신비전 광학계(센서·렌즈·조리개·작동거리·익스텐션·노출)를 슬라이더로 바꿔 보며 시야, 배율, 피사계심도, 회절, 비네팅, 밝기를 바로 확인하는 웹 시뮬레이터">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="optics.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top__brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <div>
+        <div class="top__title">비전 광학 시뮬레이터</div>
+        <div class="top__sub">얇은 렌즈 모델로 보는 머신비전 광학계</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-tab="sim" role="tab">시뮬레이터</button>
+      <button class="tab" data-tab="design" role="tab">역설계</button>
+      <button class="tab" data-tab="light" role="tab">조명 실험실</button>
+      <button class="tab" data-tab="learn" role="tab">실습</button>
+    </nav>
+    <div class="top__actions">
+      <button class="btn-s" id="btn-share" title="현재 설정을 주소로 복사">설정 링크 복사</button>
+      <button class="btn-s" id="btn-reset">초기화</button>
+      <a class="btn-s" href="../../project.html?id=opticslab">소개</a>
+    </div>
+  </header>
+
+  <main id="tab-sim" class="layout">
+    <aside class="panel controls" id="controls"></aside>
+
+    <section class="stage">
+      <div class="card guide" id="guide" hidden></div>
+      <div class="card view">
+        <div class="view__head">
+          <h2>카메라가 보는 이미지</h2>
+          <div class="view__badges" id="view-badges"></div>
+        </div>
+        <div class="view__canvas">
+          <canvas id="cv-image"></canvas>
+          <div class="inset">
+            <canvas id="cv-inset"></canvas>
+            <div class="inset__label" id="inset-label">1:1 픽셀 확대</div>
+          </div>
+          <div class="fov-label" id="fov-label"></div>
+          <div class="scalebar" id="scalebar"><div class="scalebar__bar"></div><span></span></div>
+        </div>
+        <div class="profile">
+          <div class="profile__head"><span>밝기 단면 <span class="muted small">확대 창 가운데 가로줄 (세로 막대 3개를 가로지름)</span></span><b id="profile-c"></b></div>
+          <canvas id="cv-profile"></canvas>
+        </div>
+        <p class="hint">시험 차트의 막대 묶음은 물체 위 실제 크기(µm·mm)로 그렸어요. 슬라이더를 움직이면 시야, 흐림, 밝기, 비네팅, 노이즈가 바로 바뀝니다.</p>
+      </div>
+
+      <div class="card ray">
+        <div class="view__head">
+          <h2>광선 경로 <span class="muted small">개략도 · 물체 쪽과 센서 쪽 가로 축척이 달라요</span></h2>
+        </div>
+        <canvas id="cv-ray"></canvas>
+        <div class="legend">
+          <span><i style="background:#ffd166"></i>축 위 점에서 나온 광선</span>
+          <span><i style="background:#5ad1ff"></i>시야 끝에서 나온 광선</span>
+          <span><i style="background:rgba(120,220,140,.5)"></i>피사계심도 범위</span>
+          <span><i style="background:#ff8a3d"></i>익스텐션 튜브</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel results">
+      <div id="warnings"></div>
+      <div id="metrics"></div>
+      <div class="compare" id="compare">
+        <div class="compare__head"><b>구성 비교</b>
+          <span><button class="btn-s" data-save="A">A에 저장</button> <button class="btn-s" data-save="B">B에 저장</button></span></div>
+        <div id="compare-table" class="muted small">지금 구성을 A, B에 저장해 두고 숫자를 나란히 비교해요. 저장한 이름을 누르면 그 구성으로 돌아가요.</div>
+      </div>
+      <details class="formulas">
+        <summary>어떻게 계산하나요?</summary>
+        <ul>
+          <li><b>상거리</b> v = u·f / (u − f) &nbsp;(얇은 렌즈, u = 작동거리)</li>
+          <li><b>배율</b> m = v / u, <b>시야</b> = 센서 크기 / m</li>
+          <li><b>해상도</b> = 픽셀 크기 / m (µm/px), 나이퀴스트 한계는 2픽셀</li>
+          <li><b>작업 F값</b> N<sub>w</sub> = N·v / f = N(1 + m)</li>
+          <li><b>에어리 원반 지름</b> = 2.44·λ·N<sub>w</sub> (센서 위)</li>
+          <li><b>피사계심도</b> 근점 = u·f² / (f² + N·c·(u − f)), 원점 = u·f² / (f² − N·c·(u − f)), c = 허용 착란원</li>
+          <li><b>디포커스 흐림</b> = D·|v − v<sub>물체</sub>| / v<sub>물체</sub>, D = f / N</li>
+          <li><b>렌즈 초점 이동량</b> = f² / (MOD − f), 모자라면 익스텐션 튜브로 상거리를 늘림</li>
+          <li><b>비네팅</b> = cos⁴θ (자연 감광) × 이미지 서클 경계 (이미지 서클은 v / f 배로 커짐)</li>
+          <li><b>밝기</b> ∝ 조명 × 노출 × 픽셀 면적 / N<sub>w</sub>² × 게인, 샷 노이즈 √전자수 (풀웰 10,000e⁻ 가정)</li>
+          <li><b>모션 블러</b> = 이동 속도 × 노출 시간 / 해상도</li>
+        </ul>
+        <p class="muted small">실제 렌즈는 수차, 동공 배율, 주점 위치 때문에 수치가 조금 달라요. 공부와 1차 설계용 추정치로 쓰세요.</p>
+      </details>
+    </aside>
+  </main>
+
+  <main id="tab-design" class="layout layout--2" hidden>
+    <aside class="panel controls" id="design-form">
+      <div class="group">
+        <div class="group__title">검사 목표</div>
+        <div class="ctl"><div class="ctl__label">시야 (가로 × 세로)</div>
+          <div class="pair"><input type="number" id="g-fovW" step="any" min="0.1"> <span>×</span> <input type="number" id="g-fovH" step="any" min="0.1"> <span class="ctl__unit">mm</span></div>
+          <div class="sub">한 번에 찍어야 하는 영역 (여유 포함)</div></div>
+        <div class="ctl"><div class="ctl__label">찾을 최소 결함 크기</div>
+          <div class="pair"><input type="number" id="g-defect" step="any" min="0.1"> <span class="ctl__unit">µm</span></div>
+          <div class="chips" id="g-defect-chips"></div></div>
+        <div class="ctl"><div class="ctl__label">결함을 덮을 픽셀 수 <span class="q" tabindex="0" data-tip="결함 하나가 몇 픽셀에 걸쳐야 안정적으로 잡히는지. 보통 3~4픽셀, 치수 측정은 서브픽셀 처리로 더 작게도 가능.">?</span></div>
+          <div class="pair"><input type="number" id="g-px" step="0.5" min="1"> <span class="ctl__unit">px</span></div></div>
+      </div>
+      <div class="group">
+        <div class="group__title">대상</div>
+        <div class="ctl"><div class="ctl__label">표면</div>
+          <select id="g-surface">
+            <option value="glossy">광택 평면 (금속·유리 윗면·필름)</option>
+            <option value="matte">무광 (사출·종이·주물)</option>
+            <option value="transparent">투명체 (유리·PET·렌즈)</option>
+            <option value="curved">곡면 광택 (캔·병·원통)</option>
+          </select></div>
+        <div class="ctl"><div class="ctl__label">결함 종류</div>
+          <select id="g-defect-type">
+            <option value="scratch">스크래치</option>
+            <option value="dent">찍힘 · 눌림</option>
+            <option value="foreign">이물 · 오염 · 기포</option>
+            <option value="print">인쇄 · 문자 (OCR)</option>
+            <option value="engrave">각인 · 엠보</option>
+            <option value="dimension">치수 · 외곽</option>
+          </select></div>
+      </div>
+      <div class="group">
+        <div class="group__title">설치 조건</div>
+        <div class="ctl"><div class="ctl__label">작동거리 허용 범위</div>
+          <div class="pair"><input type="number" id="g-wdMin" step="any" min="1"> <span>~</span> <input type="number" id="g-wdMax" step="any" min="1"> <span class="ctl__unit">mm</span></div></div>
+        <div class="ctl"><div class="ctl__label">높이 편차 (필요한 피사계심도) <span class="q" tabindex="0" data-tip="물체 높이가 흔들리거나 단차가 있어도 초점이 맞아야 하는 범위. 없으면 0.">?</span></div>
+          <div class="pair"><input type="number" id="g-dof" step="any" min="0"> <span class="ctl__unit">mm</span></div></div>
+        <div class="ctl"><div class="ctl__label">이동 속도 (정지면 0)</div>
+          <div class="pair"><input type="number" id="g-speed" step="any" min="0"> <span class="ctl__unit">mm/s</span></div></div>
+      </div>
+      <div class="group">
+        <div class="group__title">예시</div>
+        <div class="chips" id="g-examples"></div>
+      </div>
+    </aside>
+    <section class="stage" id="design-out"></section>
+  </main>
+  <main id="tab-light" class="lab" hidden>
+    <div class="card lab__targets">
+      <div class="view__head"><h2>검사 대상</h2><span class="muted small">같은 대상을 조명만 바꿔 찍은 모습을 비교해요</span></div>
+      <div class="target-list" id="lab-targets"></div>
+    </div>
+    <div class="lab__main">
+      <div class="card">
+        <div class="view__head">
+          <h2 id="lab-title">조명</h2>
+          <div class="view__badges">
+            <label class="tgl"><input type="checkbox" id="lab-marks" checked> 결함 위치 표시</label>
+            <label class="tgl"><input type="checkbox" id="lab-auto" checked> 자동 노출</label>
+          </div>
+        </div>
+        <div class="view__canvas"><canvas id="lab-big"></canvas></div>
+        <div class="lab__angle" id="lab-angle-box">
+          <div class="ctl__head"><div class="ctl__label">조명 각도 (수평 0° ~ 수직 90°)</div><div class="ctl__val"><b id="lab-angle-val" style="font-family:var(--mono)"></b></div></div>
+          <input type="range" id="lab-angle" min="5" max="85" step="1">
+        </div>
+        <div class="thumbs" id="lab-thumbs"></div>
+      </div>
+      <div class="lab__side">
+        <div class="card">
+          <div class="view__head"><h2>조명 구조</h2></div>
+          <canvas id="lab-diagram"></canvas>
+          <p class="lab__explain" id="lab-explain"></p>
+        </div>
+        <div class="card">
+          <div class="view__head"><h2>검출 대비</h2><span class="muted small">결함 vs 주변 바탕, 높을수록 잘 보임</span></div>
+          <div id="lab-scores"></div>
+          <p class="hint">점수 = 결함과 바탕의 밝기 차이 ÷ 바탕의 얼룩. 반사 모델로 계산한 추정치라 실제 제품의 표면 상태에 따라 달라져요.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <main id="tab-learn" class="learn" hidden>
+    <div class="card">
+      <div class="view__head"><h2>실습 과제</h2><span class="muted small">설정을 불러와 따라 하면서 광학 원리를 눈으로 확인해요</span></div>
+      <div class="learn-list" id="learn-list"></div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="optics-core.js"></script>
+  <script src="app.js"></script>
+  <script src="design.js"></script>
+  <script src="lighting-core.js"></script>
+  <script src="lab.js"></script>
+  <script src="learn.js"></script>
+</body>
+</html>

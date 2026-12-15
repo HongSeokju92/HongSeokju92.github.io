@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   const S = window.SITE;
-  const P = (window.PROJECTS || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const P = (window.PROJECTS || []).filter((p) => !p.hidden).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = (sel) => document.querySelector(sel);
@@ -39,6 +39,7 @@
           ${iconHtml(p, "card__icon")}
           <div class="card__meta">
             <span class="pill">${esc(catName(p.category))}</span>
+            ${p.private ? `<span class="lock">비공개</span>` : ""}
             ${p.status ? `<span class="status">${esc(p.status)}</span>` : ""}
           </div>
         </div>
@@ -111,6 +112,7 @@
         <div>
           <div class="phead__meta">
             <span class="pill">${esc(catName(p.category))}</span>
+            ${p.private ? `<span class="lock">비공개</span>` : ""}
             ${p.status ? `<span class="status">${esc(p.status)}</span>` : ""}
             ${p.version ? `<span class="muted">${esc(p.version)}</span>` : ""}
             ${p.date ? `<span class="muted">· ${esc(p.date.replace("-", "."))} 시작</span>` : ""}
@@ -124,6 +126,7 @@
       ${p.summary ? `<p class="lead">${esc(p.summary)}</p>` : ""}
       ${(p.highlights || []).length ? `<section class="block"><h2>핵심 특징</h2><div class="hl">${p.highlights.map((h, i) => `<div class="hl__item"><span class="hl__num">${String(i + 1).padStart(2, "0")}</span><h3>${esc(h.title)}</h3><p>${esc(h.text)}</p></div>`).join("")}</div></section>` : ""}
       ${(p.sections || []).map(section).join("")}
+      ${p.private ? `<p class="notice">아직 비공개로 개발 중인 프로젝트라 화면과 자세한 내용은 공개하지 않았습니다.</p>` : ""}
       <nav class="pager">
         ${prev ? `<a href="project.html?id=${encodeURIComponent(prev.id)}"><small>이전</small>${esc(prev.name)}</a>` : "<span></span>"}
         ${next ? `<a class="pager__next" href="project.html?id=${encodeURIComponent(next.id)}"><small>다음</small>${esc(next.name)}</a>` : "<span></span>"}
