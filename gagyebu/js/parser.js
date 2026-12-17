@@ -79,6 +79,10 @@
 
   const STOP = /(누적|총누적|잔액|잔여한도|가용한도|사용가능|결제예정|이용한도|\d{1,2}월\s*결제|문의|www\.|https?:)/;
 
+  function stripVerbs(s) {
+    return s.replace(/승인취소|승인|취소|사용|일시불|해외|결제(했어요|완료|됨|되었습니다)?|완료|입금(됐어요|되었습니다)?|출금(됐어요|되었습니다)?|\|/g, " ");
+  }
+
   function cleanMerchant(s) {
     return s
       .replace(/^[\s,.:/|·-]+|[\s,.:/|·-]+$/g, "")
@@ -119,10 +123,15 @@
     if (!amount && fxAmount == null) return null;
 
     // 날짜·시간
-    const dt = /(\d{1,2})[/.-](\d{1,2})\s*(?:\(\S\))?\s*(\d{1,2}):(\d{2})/.exec(flat);
-    const dOnly = dt ? null : /(\d{1,2})[/.-](\d{1,2})(?!\d)/.exec(flat);
+    const dt = /(\d{1,2})[/.-](\d{1,2})\s*(?:\(\S\))?\s*(\d{1,2}):(\d{2})/.exec(flat) ||
+      /(\d{1,2})월\s*(\d{1,2})일\s*(?:\(\S\))?\s*(?:오후|오전)?\s*(\d{1,2}):(\d{2})/.exec(flat);
+    const dOnly = dt ? null : (/(\d{1,2})[/.-](\d{1,2})(?!\d)/.exec(flat) || /(\d{1,2})월\s*(\d{1,2})일/.exec(flat));
     let when;
-    if (dt) when = resolveDate(+dt[1], +dt[2], +dt[3], +dt[4], now);
+    if (dt) {
+      let hh = +dt[3];
+      if (/오후\s*\d{1,2}:/.test(flat) && hh < 12) hh += 12;
+      when = resolveDate(+dt[1], +dt[2], hh, +dt[4], now);
+    }
     else if (dOnly) when = resolveDate(+dOnly[1], +dOnly[2], 12, 0, now);
     else when = new Date(now.getTime());
 
@@ -145,9 +154,13 @@
     // 줄 단위로 첫 번째 의미 있는 줄
     let merchant = "";
     for (const line of tail.split("\n")) {
-      const c = cleanMerchant(line.replace(/승인취소|승인|취소|사용|일시불|해외/g, " "));
+      if (/토스뱅크|체크카드|신용카드|토스페이|^\s*\S*카드\s*$/.test(line) && !/에서/.test(line)) continue;
+      const c = cleanMerchant(stripVerbs(line));
       if (c && !/^\d+$/.test(c)) { merchant = c; break; }
     }
+    // '스타벅스에서 12,500원 결제했어요' 형식
+    const eseo = /([^\n\]]+?)에서\s*[\d,]+\s*원/.exec(flat);
+    if (eseo) merchant = cleanMerchant(eseo[1].replace(/^\s*\[[^\]]*\]\s*/, ""));
     // 가맹점이 금액 앞에 오는 형식(예: '스타벅스 12,500원 승인')
     if (!merchant) {
       const firstStop = Math.min(...[dt ? dt.index : Infinity, amountStart >= 0 ? amountStart : Infinity]);
@@ -156,7 +169,7 @@
         const c = cleanMerchant(
           head[i]
             .replace(/\S*카드\S*|\S*체크\S*|\(\d{2,4}\)|\d{4}|[가-힣A-Za-z]\*[가-힣A-Za-z]+님?|[가-힣]{1,2}\*[가-힣]?님?/g, " ")
-            .replace(/승인취소|승인|취소|사용|일시불|해외|님/g, " ")
+            .replace(/승인취소|승인|취소|사용|일시불|해외|님|토스뱅크|토스페이|\[[^\]]*\]/g, " ")
         );
         if (c && c.length >= 2) { merchant = c; break; }
       }
