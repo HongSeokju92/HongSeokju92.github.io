@@ -111,6 +111,38 @@ window.PROJECTS = [
   },
 
   {
+    id: "lucky-spin",
+    name: "럭키 스핀 서바이버",
+    tagline: "레벨이 오를 때마다 슬롯을 돌려 무기를 얻는 10분 서바이벌 픽셀 게임",
+    category: "game",
+    status: "개발 중",
+    version: "프로토타입",
+    date: "2026-12",
+    icon: "projects/lucky-spin/icon.svg",
+    accent: "#e0663a",
+    tech: ["JavaScript", "HTML5 Canvas", "Web Audio", "픽셀 아트"],
+    summary:
+      "몰려드는 적을 피해 움직이기만 하면 공격은 자동으로 나갑니다. 레벨이 오를 때마다 슬롯머신 세 칸을 직접 멈춰 무기를 얻고, " +
+      "같은 그림이 맞을수록 더 크게 강해집니다. 10분을 버티면 승리. 라이브러리 없이 HTML5 Canvas 하나로, " +
+      "도트 그림과 효과음까지 기획부터 개발·테스트를 혼자 만든 첫 게임입니다. 브라우저에서 바로 할 수 있어요 (PC는 키보드, 폰은 화면 드래그).",
+    highlights: [
+      { title: "레벨 업 = 슬롯", text: "그림 1개는 +1, 2개는 +2, 3개는 잭팟(+3과 주변 적 큰 피해). 해골 3개는 강한 적이 몰려오는 대신 경험치 1.5배인 저주." },
+      { title: "무기 6종", text: "단검, 불꽃 오라, 번개, 회전 고리, 하트, 행운 동전. 각 Lv.8까지 성장하고, 다시 돌리기로 운을 조절합니다." },
+      { title: "직접 그린 도트", text: "캐릭터·적·아이콘 모두 코드 안의 문자 격자로 직접 그렸습니다. 외부 그림·음원 없이 동작합니다." },
+      { title: "시뮬레이션으로 난이도 조절", text: "자동 플레이 봇으로 10분을 수십 배속으로 돌려 보며 성장 속도와 적의 세기를 맞췄습니다." },
+    ],
+    sections: [
+      { title: "플레이 화면", image: "projects/lucky-spin/play.png", caption: "불꽃 오라와 회전 고리, 번개로 적을 막는 모습" },
+      { title: "럭키 스핀", image: "projects/lucky-spin/slot.png", caption: "레벨이 오르면 슬롯을 한 칸씩 멈춰 무기를 강화합니다." },
+      {
+        title: "다음 단계",
+        list: ["무기 두 개를 합치는 진화", "캐릭터 선택과 판 사이 영구 강화", "배경음악과 보스 패턴", "스팀 출시용 PC 버전"],
+      },
+    ],
+    links: [{ label: "지금 해 보기", url: "projects/lucky-spin/play/index.html" }],
+  },
+
+  {
     id: "pulja",
     name: "풀자",
     tagline: "다툰 두 사람이 각자 따로 쓰면, AI가 각자에게 화해 방법을 제안하는 앱",
