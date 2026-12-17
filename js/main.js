@@ -102,7 +102,7 @@
       if (s.text) body += `<p>${esc(s.text)}</p>`;
       if (s.list) body += `<ul class="list">${s.list.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
       if (s.image) body += `<figure class="figure"><img src="${esc(s.image)}" alt="${esc(s.title)}" loading="lazy">${s.caption ? `<figcaption>${esc(s.caption)}</figcaption>` : ""}</figure>`;
-      return `<section class="block"><h2>${esc(s.title)}</h2>${body}</section>`;
+      return `<section class="block">${s.title ? `<h2>${esc(s.title)}</h2>` : ""}${body}</section>`;
     };
 
     main.innerHTML = `
