@@ -1,7 +1,7 @@
 // 문자 가계부 — 화면과 저장 (모든 데이터는 이 기기의 localStorage에만)
 (function () {
   "use strict";
-  const VERSION = "v0.1.0";
+  const VERSION = "v0.1.1";
   const KEY = "gagyebu.v1";
   const P = window.SmsParser, C = window.Categorizer;
   const CAT = Object.fromEntries(C.CATEGORIES.map((c) => [c.id, c]));
