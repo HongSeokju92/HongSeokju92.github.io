@@ -29,7 +29,7 @@ window.PROJECTS = [
     tagline: "허용 목록에 등록된 PC끼리만 연결되는 원격 제어 프로그램",
     category: "app",
     status: "사용 중",
-    version: "v0.3.28",
+    version: "v0.3.31",
     date: "2026-12",
     icon: "projects/remotedesk/logo.svg",
     accent: "#3b6cf6",
