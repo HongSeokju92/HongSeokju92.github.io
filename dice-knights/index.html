@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>주사위 기사단</title>
+<style>
+  html,body{margin:0;height:100%;background:#1a1c2c;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas{display:block;margin:0 auto;image-rendering:pixelated;image-rendering:crisp-edges}
+  #rot{display:none;color:#ffcd75;font:bold 15px 'Malgun Gothic',sans-serif;text-align:center;padding:14px}
+  @media (orientation:portrait) and (max-width:700px){#rot{display:block}}
+</style>
+</head>
+<body>
+<div id="rot">휴대폰을 가로로 돌리면 더 크게 보여요</div>
+<canvas id="screen"></canvas>
+<script src="game.js"></script>
+</body>
+</html>
