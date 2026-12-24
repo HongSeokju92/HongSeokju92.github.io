@@ -1,7 +1,7 @@
 // 문자 가계부 — 화면과 저장 (모든 데이터는 이 기기의 localStorage에만)
 (function () {
   "use strict";
-  const VERSION = "v0.1.1";
+  const VERSION = "v0.1.2";
   const KEY = "gagyebu.v1";
   const P = window.SmsParser, C = window.Categorizer;
   const CAT = Object.fromEntries(C.CATEGORIES.map((c) => [c.id, c]));
@@ -62,8 +62,17 @@
   }
 
   // ── 달 선택 ──
-  const now = new Date();
+  let now = new Date();
   let ym = { y: now.getFullYear(), m: now.getMonth() };
+  // 앱을 켜 둔 채 날이나 해가 바뀔 수 있어 오늘을 다시 읽습니다. 이번 달을 보고 있었으면 새 달로 따라갑니다.
+  function refreshNow() {
+    const t = new Date();
+    if (ym.y === now.getFullYear() && ym.m === now.getMonth()) ym = { y: t.getFullYear(), m: t.getMonth() };
+    now = t;
+  }
+  const onReturn = () => { if (!document.hidden) render(); };
+  document.addEventListener("visibilitychange", onReturn);
+  window.addEventListener("pageshow", onReturn);
   const ymKey = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`;
   function shiftMonth(d) {
     const x = new Date(ym.y, ym.m + d, 1);
@@ -80,6 +89,7 @@
   window.addEventListener("hashchange", render);
 
   function render() {
+    refreshNow();
     const cur = tab();
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== "view-" + cur;
     if (!document.querySelector(".view:not([hidden])")) { $("#view-home").hidden = false; }
@@ -301,6 +311,7 @@
   };
   $("#pasteText").addEventListener("input", onPasteChange);
   function onPasteChange() {
+    refreshNow();
     const have = new Set(db.txs.map((t) => t.fp));
     parsed = P.parse($("#pasteText").value, now).map((r) => {
       const fp = P.fingerprint(r);
@@ -314,8 +325,10 @@
     $("#saveParsed").disabled = !fresh.length;
     $("#saveParsed").textContent = fresh.length ? `${fresh.length}건 저장` : "저장";
     if (!$("#pasteText").value.trim()) { $("#preview").innerHTML = ""; return; }
-    if (!parsed.length) { $("#preview").innerHTML = `<div class="empty">결제 문자를 찾지 못했어요. 금액(…원)이 들어 있는 카드 승인 문자인지 확인해 주세요.</div>`; return; }
-    $("#preview").innerHTML = `<div class="pv-head">${parsed.length}건 읽었어요${parsed.length - fresh.length ? ` · 이미 있는 ${parsed.length - fresh.length}건은 빼요` : ""}</div>` +
+    const skipped = P.countNotPayments($("#pasteText").value);
+    const skipNote = skipped ? `<div class="pv-head">결제가 아닌 문자 ${skipped}건(대금 안내·인증번호·광고)은 뺐어요</div>` : "";
+    if (!parsed.length) { $("#preview").innerHTML = skipNote || `<div class="empty">결제 문자를 찾지 못했어요. 금액(…원)이 들어 있는 카드 승인 문자인지 확인해 주세요.</div>`; return; }
+    $("#preview").innerHTML = `<div class="pv-head">${parsed.length}건 읽었어요${parsed.length - fresh.length ? ` · 이미 있는 ${parsed.length - fresh.length}건은 빼요` : ""}</div>` + skipNote +
       parsed.map((p, i) => {
         const amt = p.amount ? won(p.amount) : `${p.currency} ${p.fxAmount}`;
         const tags = [p.type === "cancel" ? `<span class="pv-tag warn">취소</span>` : "", p.installment ? `<span class="pv-tag">${p.installment}개월</span>` : "", p.fxAmount ? `<span class="pv-tag">해외 · 약 ${won(krw(p))}</span>` : "", p.dup ? `<span class="pv-tag">이미 있음</span>` : "", p.merchant === "(가맹점 모름)" ? `<span class="pv-tag warn">가게 이름 확인</span>` : ""].join("");
@@ -338,6 +351,7 @@
   // ── 편집 ──
   let editing = null, eCat = "etc";
   function openEdit(id) {
+    refreshNow();
     editing = id ? db.txs.find((t) => t.id === id) : null;
     const t = editing || { merchant: "", amount: 0, date: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16), type: "expense", card: "", category: "food", memo: "" };
     $("#editTitle").textContent = editing ? "내역 고치기" : "직접 입력";

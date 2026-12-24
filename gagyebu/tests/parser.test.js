@@ -72,3 +72,51 @@ test("같은 문자는 지문이 같음", () => {
   const a = one(CASES[0][1]), b = one(CASES[0][1]);
   assert.strictEqual(P.fingerprint(a), P.fingerprint(b));
 });
+
+// ── 결제가 아닌 문자 ──
+const NOT_PAYMENTS = {
+  "카드 대금 안내": "[Web발신]\n삼성카드 12월 결제금액 1,234,567원 결제일 12/25",
+  "이용대금 명세서": "[Web발신]\n[신한카드] 홍*주님 12월 이용대금 명세서 청구금액 523,400원 결제일 12/25",
+  "출금 예정 안내": "[Web발신]\n[KB국민카드] 12/25 결제예정금액 300,000원이 국민은행에서 출금예정입니다",
+  "인증번호": "[Web발신]\n[KB국민카드] 결제 인증번호 123456 결제금액 30,000원 쿠팡",
+  "금액이 있는 광고": "[Web발신]\n(광고)신한카드 5만원 이상 결제시 5,000원 할인 12/31까지\n무료수신거부 080-000-0000",
+};
+for (const [name, text] of Object.entries(NOT_PAYMENTS)) {
+  test("결제로 읽지 않음: " + name, () => {
+    assert.deepStrictEqual(P.parse(text, NOW), []);
+    assert.strictEqual(P.countNotPayments(text), 1);
+  });
+}
+
+const STILL_PAYMENTS = {
+  "승인 문자 끝의 결제예정금액": ["[Web발신]\n롯데카드 승인\n홍*주\n23,000원 일시불\n12/14 13:00\n동물병원\n12월 결제예정금액 123,456원", 23000, "동물병원"],
+  "결제금액이라고 적힌 완료 알림": ["[카카오페이] 결제완료\n결제금액 5,000원\n씨유 강남점", 5000, "씨유 강남점"],
+};
+for (const [name, [text, amount, merchant]] of Object.entries(STILL_PAYMENTS)) {
+  test("결제로 읽음: " + name, () => {
+    const r = one(text);
+    assert.strictEqual(r.amount, amount);
+    assert.strictEqual(r.merchant, merchant);
+    assert.strictEqual(P.countNotPayments(text), 0);
+  });
+}
+
+// ── 못 읽던 형식 ──
+test("하나카드: 가게 이름이 금액 앞에 옴", () => {
+  const r = one("[Web발신]\n하나카드(1*2*) 홍*주님 12/13 20:10 교촌치킨 23,000원 일시불 승인 누적 100,000원");
+  assert.deepStrictEqual([r.card, r.amount, r.merchant, r.date], ["하나", 23000, "교촌치킨", "2026-12-13T20:10"]);
+});
+test("'원'이 없는 입금 문자", () => {
+  const r = one("[Web발신]\n신한12/16 09:00\n110-***-123456\n입금 3,000,000\n잔액 4,000,000\n급여");
+  assert.deepStrictEqual([r.type, r.amount, r.merchant, r.date], ["income", 3000000, "급여", "2026-12-16T09:00"]);
+});
+test("'원'이 없는 자동이체 문자", () => {
+  const r = one("[Web발신]\nKB 12/16 10:00\n123456**789\n관리비\n자동이체출금\n150,000\n잔액1,000,000");
+  assert.deepStrictEqual([r.type, r.amount, r.merchant], ["expense", 150000, "관리비"]);
+});
+test("'원'이 없고 잔액만 있으면 읽지 않음", () => {
+  assert.strictEqual(P.parse("[Web발신]\nKB 12/16 10:00\n출금 불가 안내\n잔액 1,000,000", NOW).length, 0);
+});
+test("가게 이름이 없는 문자에서 사람 이름을 가게로 쓰지 않음", () => {
+  assert.strictEqual(one("[Web발신]\n신한카드(1234)승인 12/16 12:30 홍*주님 10,000원 일시불 누적20,000원").merchant, "(가맹점 모름)");
+});

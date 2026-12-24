@@ -82,7 +82,7 @@ main { padding: 4px 14px 20px; }
 .cat-mid { min-width: 0; }
 .cat-name { font-size: 15px; display: flex; justify-content: space-between; gap: 6px; }
 .cat-name .pct { color: var(--muted); font-size: 13px; }
-.cat-bar { height: 6px; background: var(--surface-2); border-radius: 6px; margin-top: 4px; overflow: hidden; }
+.cat-bar { display: block; height: 6px; background: var(--surface-2); border-radius: 6px; margin-top: 4px; overflow: hidden; }
 .cat-bar span { display: block; height: 100%; border-radius: 6px; }
 .cat-amt { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 15px; }
 
