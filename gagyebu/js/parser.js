@@ -90,9 +90,26 @@
       .trim();
   }
 
+  // 금액이 있어도 결제가 아닌 문자: 인증번호, 광고, 카드 대금 안내, 출금 예정 안내
+  function isNotPayment(msg) {
+    if (/인증\s*(?:번호|코드)|본인\s*확인/.test(msg)) return true;
+    if (/\(\s*광고\s*\)|무료\s*(?:수신)?\s*거부/.test(msg)) return true;
+    // 승인 문자 끝에도 '결제예정금액'이 붙으므로 승인 문자는 건드리지 않습니다.
+    if (/승인|일시불/.test(msg)) return false;
+    if (/(?:이용|카드|결제)\s*대금|청구\s*금액|명세서|\d{1,2}월\s*결제\s*금액/.test(msg)) return true;
+    return /(?:결제|출금|납부|이체)\s*예정|결제일/.test(msg) && !/결제\s*(?:했|완료|됨|되었)/.test(msg);
+  }
+  const hasAmount = (msg) => /[\d,]+\s*원|\d{1,3}(?:,\d{3})+/.test(msg);
+
+  // 붙여 넣은 글에서 결제가 아니라서 뺀 문자 수 (화면에 알려 주는 용도)
+  function countNotPayments(text) {
+    return splitMessages(text).filter((m) => hasAmount(m) && isNotPayment(m)).length;
+  }
+
   function parseOne(msg, now) {
     const raw = msg.trim();
     const flat = raw.replace(/\s*\n\s*/g, "\n");
+    if (isNotPayment(flat)) return null;
 
     const isCancel = /취소/.test(flat) && !/취소\s*가능/.test(flat);
     const isApproval = /승인|결제|사용|일시불|할부|체크/.test(flat);
@@ -109,6 +126,14 @@
       if (/누적|잔액|한도|가능/.test(before)) continue;
       amount = toInt(m[1]); amountStart = m.index; amountEnd = m.index + m[0].length;
       break;
+    }
+    // 은행 입출금 문자는 '원' 없이 '입금 3,000,000'이나 금액만 있는 줄로 오기도 합니다.
+    if (!amount && (isDeposit || isWithdraw)) {
+      const bare = /(?:입금|출금|이체)\s*(\d{1,3}(?:,\d{3})+)(?![\d,])/.exec(flat) || /^(\d{1,3}(?:,\d{3})+)$/m.exec(flat);
+      if (bare) {
+        amount = toInt(bare[1]);
+        amountEnd = bare.index + bare[0].length; amountStart = amountEnd - bare[1].length;
+      }
     }
     if (!amount) {
       const fx = /(USD|EUR|JPY|GBP|CNY|US\$|\$)\s*([\d,]+(?:\.\d+)?)/.exec(flat) || /([\d,]+(?:\.\d+)?)\s*(USD|EUR|JPY|GBP|CNY)/.exec(flat);
@@ -149,6 +174,8 @@
     if (instMark) marks.push(instMark.index + instMark[0].length);
     const after = Math.max(...marks);
     let tail = flat.slice(after);
+    // 은행 문자는 잔액 줄 뒤에 보낸 사람이 오기도 해서 잔액 줄만 지웁니다.
+    if (isDeposit || isWithdraw) tail = tail.replace(/잔액\s*[\d,]+\s*원?/g, "");
     const stop = STOP.exec(tail);
     if (stop) tail = tail.slice(0, stop.index);
     // 줄 단위로 첫 번째 의미 있는 줄
@@ -161,6 +188,15 @@
     // '스타벅스에서 12,500원 결제했어요' 형식
     const eseo = /([^\n\]]+?)에서\s*[\d,]+\s*원/.exec(flat);
     if (eseo) merchant = cleanMerchant(eseo[1].replace(/^\s*\[[^\]]*\]\s*/, ""));
+    // 날짜와 금액 사이에 오는 형식(예: '12/13 20:10 교촌치킨 23,000원 일시불')
+    const dateMark = dt || dOnly;
+    if (!merchant && dateMark && amountStart > dateMark.index) {
+      const between = flat.slice(dateMark.index + dateMark[0].length, amountStart).split("\n");
+      for (let i = between.length - 1; i >= 0; i--) {
+        const c = cleanMerchant(stripVerbs(between[i]).replace(/전자금융|자동이체|이체|\d{1,2}\s*개월|할부|\S*카드\S*|[가-힣]{1,2}\*[가-힣]?님?/g, " "));
+        if (c && !/^[\d*-]+$/.test(c)) { merchant = c; break; }
+      }
+    }
     // 가맹점이 금액 앞에 오는 형식(예: '스타벅스 12,500원 승인')
     if (!merchant) {
       const firstStop = Math.min(...[dt ? dt.index : Infinity, amountStart >= 0 ? amountStart : Infinity]);
@@ -212,7 +248,7 @@
     return [t.date, t.type, t.amount, t.fxAmount || "", t.card, t.merchant].join("|");
   }
 
-  const api = { parse, parseOne, splitMessages, fingerprint, FX };
+  const api = { parse, parseOne, splitMessages, countNotPayments, fingerprint, FX };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SmsParser = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

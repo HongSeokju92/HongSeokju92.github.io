@@ -46,3 +46,20 @@ test("구독 찾기: 알려진 서비스 + 반복 결제", () => {
   assert.strictEqual(nf.nextDate, "2027-01-13");
   assert.strictEqual(nf.monthly, 17000);
 });
+
+test("이름 일부만 겹치는 가게는 엉뚱한 분류로 가지 않음", () => {
+  const cases = {
+    "FLOWER": "gift", "플로라꽃집": "gift", "애플망고빙수": "etc", "PETIT카페": "cafe", "명랑핫도그": "etc",
+    "AIRPODS 수리": "etc", "지에스25 강남점": "mart", "농협하나로": "mart", "(주)우아한형제들": "food",
+    "애플스토어 가로수길": "shop",
+  };
+  for (const [m, cat] of Object.entries(cases)) assert.strictEqual(C.categorize(m), cat, m);
+});
+
+test("원래 맞던 분류는 그대로", () => {
+  const cases = {
+    "플로": "sub", "FLO": "sub", "APPLE.COM/BILL": "sub", "애플코리아": "sub", "APPLE": "sub",
+    "PETFRIENDS": "pet", "펫프렌즈": "pet", "HAPPY DOG": "pet", "KOREAN AIR": "travel", "KOREANAIR": "travel", "JEJUAIR": "travel", "하나로마트": "mart",
+  };
+  for (const [m, cat] of Object.entries(cases)) assert.strictEqual(C.categorize(m), cat, m);
+});
